@@ -29,40 +29,53 @@ Business Glossary and Horizon Context are preview features. Confirm enablement w
 
 ## Quick start
 
-1. **Install the plugin.** The GitHub repository is private and requires access; you can also install from a local checkout.
+1. **Install the plugin** and its Python dependencies. The GitHub repository is private and requires access;
+   you can also install from a local checkout or an unzipped copy (`cortex plugin install <dir>`).
    ```bash
    cortex plugin install https://github.com/sfc-gh-palapaty/collibra-to-horizon-context
-   # or: cortex plugin install <local dir>
-   pip install -r requirements.txt
+   KIT=~/.snowflake/cortex/plugins/collibra-to-horizon
+   python3 -m pip install -r "$KIT/requirements.txt"      # or inside a virtualenv
    ```
-2. **Store credentials.** They never go in the repository.
+   Update later with `cortex plugin uninstall collibra-to-horizon` then the same install command
+   (`--force` does not reinstall a GitHub-sourced plugin).
+2. **Create a working directory.** Your config and outputs live here, never inside the plugin
+   (the scripts refuse to write there, because updates replace it). Override with `COLLIBRA_KIT_WORK`.
+   ```bash
+   mkdir -p ~/collibra-migration/{config,exports,generated} && cd ~/collibra-migration
+   cp "$KIT/config/mapping.example.yaml" config/mapping.yaml   # fill in the placeholders
+   ```
+3. **Store credentials.** They never go in the repository.
    ```bash
    # Collibra password (or set COLLIBRA_PASSWORD)
    security add-generic-password -U -a <collibra_user> -s collibra-snowflake -w
-   # Snowflake PAT for lineage: Keychain service snowflake-pat-collibra-mig
+   # Snowflake PAT for lineage (or set SNOWFLAKE_PAT); -a/-s must match lineage.pat_keychain_* in mapping.yaml
+   security add-generic-password -U -a <snowflake_user> -s snowflake-pat-collibra-mig -w
    ```
-3. **Run the migration.**
+4. **Run the migration** from the working directory.
    ```bash
-   python3 scripts/collibra_export.py --community "<YOUR_COMMUNITY_NAME>"   # discover
-   cp config/mapping.example.yaml config/mapping.yaml                      # design: edit placeholders
-   python3 scripts/generate_sql.py                                         # build generated/APPLY_*.sql
-   python3 scripts/apply_migration.py                                      # dry run
-   python3 scripts/apply_migration.py --apply                              # apply ungated steps
-   python3 scripts/push_openlineage.py --dry-run                           # lineage preview
-   python3 scripts/push_openlineage.py                                     # push external lineage
-   python3 scripts/reconcile.py                                            # verify
+   python3 "$KIT/scripts/collibra_export.py" --base-url https://<tenant>.collibra.com --user <collibra_user> \
+     --community "<YOUR_COMMUNITY_NAME>"                       # discover -> exports/
+   python3 "$KIT/scripts/generate_sql.py"                      # build generated/APPLY_*.sql
+   python3 "$KIT/scripts/apply_migration.py"                   # dry run
+   python3 "$KIT/scripts/apply_migration.py" --apply           # apply ungated steps (01-10)
+   python3 "$KIT/scripts/push_openlineage.py" --dry-run        # lineage preview
+   python3 "$KIT/scripts/push_openlineage.py"                  # push external lineage
+   python3 "$KIT/scripts/reconcile.py"                         # verify -> exports/reconcile_report.md
    ```
 
-In Cortex Code, the same flow is available as these skills:
+In Cortex Code, the same flow is available as these skills (namespaced by the plugin):
 
-- `$collibra-assess`
-- `$collibra-migrate`
-- `$collibra-glossary`
-- `$collibra-protect`
-- `$collibra-quality`
-- `$collibra-products`
-- `$collibra-lineage`
-- `$migration-reconcile`
+- `collibra-to-horizon:collibra-assess` (start here)
+- `collibra-to-horizon:collibra-migrate`
+- `collibra-to-horizon:collibra-glossary`
+- `collibra-to-horizon:collibra-protect`
+- `collibra-to-horizon:collibra-quality`
+- `collibra-to-horizon:collibra-products`
+- `collibra-to-horizon:collibra-lineage`
+- `collibra-to-horizon:migration-reconcile`
+
+Verified on Cortex Code 1.1.91: installed from GitHub, all 8 skills discovered in a new session, and the full
+flow (export, 13 apply steps, lineage push, reconcile 23/23) run from a clean working directory.
 
 ## Repository layout
 

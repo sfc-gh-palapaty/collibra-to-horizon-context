@@ -493,7 +493,7 @@ After each wave:
 Reference run against the demo (Snowflake account FZB62295, Collibra community "Horizon Migration Demo": 98 assets,
 162 relations), 2026-10-23. Produced by `scripts/reconcile.py`, which computes the expected values from the Collibra
 export with the same logic that generated the SQL, then reads the live state back from Snowflake.
-Re-run it for each wave; it writes `exports/reconcile.md` and exits non-zero on any mismatch.
+Re-run it for each wave; it writes `exports/reconcile_report.md` and exits non-zero on any mismatch.
 
 | Capability | Collibra (expected) | Snowflake (live) | Status |
 |---|---|---|---|

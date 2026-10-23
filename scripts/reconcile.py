@@ -3,7 +3,7 @@
 Expected values come from the same logic that generated the SQL (generate_sql.Generator), so a mismatch means
 an apply step did not land or something drifted afterwards. Also runs a functional policy test as the analyst role.
 
-    python3 scripts/reconcile.py                   # -> exports/reconcile.json + exports/reconcile.md
+    python3 scripts/reconcile.py                   # -> exports/reconcile.json + exports/reconcile_report.md
     python3 scripts/reconcile.py --mapping config/mapping.yaml --skip-functional
 """
 from __future__ import annotations
@@ -300,13 +300,13 @@ def main() -> None:
     exports = ROOT / "exports"
     (exports / "reconcile.json").write_text(json.dumps({"rows": rec.rows, "details": rec.details}, indent=2, default=str))
     md = markdown(rec.rows)
-    (exports / "reconcile.md").write_text(md)
+    (exports / "reconcile_report.md").write_text(md)
     print(md)
     for k, v in rec.details.items():
         if v:
             print(f"{k}: {v[:10]}")
     bad = [r for r in rec.rows if r["status"] != "PASS"]
-    print(f"{len(rec.rows) - len(bad)}/{len(rec.rows)} checks pass -> {exports / 'reconcile.md'}")
+    print(f"{len(rec.rows) - len(bad)}/{len(rec.rows)} checks pass -> {exports / 'reconcile_report.md'}")
     sys.exit(1 if bad else 0)
 
 

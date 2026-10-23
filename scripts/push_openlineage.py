@@ -28,7 +28,9 @@ from collections import defaultdict
 import requests
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from paths import EXPORTS, MAPPING, writable  # noqa: E402
+
 SCHEMA_URL = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent"
 FACET = "https://openlineage.io/spec/facets/1-0-0/{}.json"
 BI_TYPES = {"Power BI Data Model": "Power BI", "Power BI Report": "Power BI", "Power BI Workspace": "Power BI",
@@ -160,8 +162,8 @@ def edge_count(ev: dict) -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mapping", default=str(ROOT / "config" / "mapping.yaml"))
-    ap.add_argument("--inventory", default=str(ROOT / "exports" / "inventory.json"))
+    ap.add_argument("--mapping", default=str(MAPPING))
+    ap.add_argument("--inventory", default=str(EXPORTS / "inventory.json"))
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--delete", action="store_true", help="delete the object-level edges this script would push")
     args = ap.parse_args()
@@ -169,8 +171,7 @@ def main() -> None:
     m = yaml.safe_load(open(args.mapping))
     b = Builder(json.loads(pathlib.Path(args.inventory).read_text()), m)
     events = [b.event(*h) for h in b.hops()]
-    exports = ROOT / "exports"
-    exports.mkdir(exist_ok=True)
+    exports = writable(pathlib.Path(args.inventory).resolve().parent)
     total = 0
     for ev in events:
         n = edge_count(ev)

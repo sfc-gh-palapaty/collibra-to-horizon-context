@@ -59,10 +59,10 @@ if __name__ == "__main__":
     import yaml
 
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-    from sf import ROOT, connect
+    from sf import MAPPING, connect
 
     ap = argparse.ArgumentParser(description="Remove duplicate pending glossary association drafts")
-    ap.add_argument("--mapping", default=str(ROOT / "config" / "mapping.yaml"))
+    ap.add_argument("--mapping", default=str(MAPPING))
     ap.add_argument("--connection")
     args = ap.parse_args()
     dom = yaml.safe_load(open(args.mapping))["glossary"]["domain"]

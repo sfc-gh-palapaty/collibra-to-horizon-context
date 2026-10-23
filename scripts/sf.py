@@ -11,7 +11,7 @@ from typing import Iterator
 
 import snowflake.connector
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+from paths import EXPORTS, GENERATED, MAPPING, ROOT, WORK, writable  # noqa: F401  re-exported for scripts
 
 
 def connection_name(cli_value: str | None = None) -> str:

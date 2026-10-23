@@ -176,9 +176,9 @@ glossary:
 # ------------------------------------------------------------------ row 9: reference data
 reference_data:
   table_prefix: REF_            # Code Set 'Customer Tier Codes' -> REF_CUSTOMER_TIER_CODES
-  # Also create <governance_schema>.<CODESET>_CODE tag with ALLOWED_VALUES = the code values.
-  # Crosswalks/mappings between code sets are migrated as lookup tables only.
-  allowed_values_tag: true
+  # Columns whose Collibra asset has an 'allowed value set' relation get this tag, valued with the
+  # reference table FQN. Crosswalks/mappings between code sets are migrated as lookup tables only.
+  column_tag: REFERENCE_DATA
 
 # ------------------------------------------------------------------ rows 12-13: data quality, contracts
 data_quality:
@@ -203,6 +203,9 @@ data_products:
     listing: <PRODUCT_LISTING>     # e.g. ORDER_METRICS
     title: <Product Title>         # e.g. Order Metrics
     approver_contact: CT_<GROUP>   # contact that approves access requests
+    # access_regions: ALL needs auto-fulfillment configured; list the provider region(s) otherwise.
+    # SELECT CURRENT_REGION();  -> e.g. PUBLIC.AWS_US_EAST_1
+    access_regions: [<PROVIDER_REGION>]
 
 # ------------------------------------------------------------------ row 17: AI governance
 ai:

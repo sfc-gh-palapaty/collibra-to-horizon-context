@@ -23,7 +23,7 @@ import time
 from snowflake.connector.util_text import split_statements
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from sf import ROOT, connect  # noqa: E402
+from sf import EXPORTS, GENERATED, connect, writable  # noqa: E402
 import glossary_util  # noqa: E402
 
 GATED = {"11": "--with-policies", "12": "--approve-glossary", "13": "--with-listing"}
@@ -106,7 +106,7 @@ def main() -> None:
     ap.add_argument("--with-listing", action="store_true", help="step 13: share + organization listing")
     ap.add_argument("--only", nargs="*", help="step numbers, e.g. 02 03 or 02,03")
     ap.add_argument("--mapping", help="accepted for symmetry with the other scripts; SQL is already generated")
-    ap.add_argument("--dir", default=str(ROOT / "generated"))
+    ap.add_argument("--dir", default=str(GENERATED))
     ap.add_argument("--connection")
     ap.add_argument("-v", "--verbose", action="store_true", help="dry run: print every statement")
     args = ap.parse_args()
@@ -149,8 +149,7 @@ def main() -> None:
             print(f"{f.name:34s} ok={r['ok']:3d} already={r['already']:2d} failed={r['failed']:2d} ({r['seconds']}s)")
             for e in r["errors"]:
                 print(f"   ERROR {e['error'][:220]}\n         {e['sql'][:160]}")
-    out = ROOT / "exports" / "apply_results.json"
-    out.parent.mkdir(exist_ok=True)
+    out = writable(EXPORTS / "apply_results.json")
     # merge with earlier runs so partial --only runs build one audit file (latest run per step wins)
     prior = json.loads(out.read_text()).get("steps", []) if out.exists() else []
     merged = {r["file"]: r for r in prior}

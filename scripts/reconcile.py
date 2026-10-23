@@ -19,7 +19,7 @@ import yaml
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from generate_sql import Generator  # noqa: E402
-from sf import ROOT, connect, query  # noqa: E402
+from sf import EXPORTS, GENERATED, MAPPING, connect, query, writable  # noqa: E402
 
 
 def sys_json(con, sql: str) -> dict:
@@ -230,8 +230,8 @@ class Reconciler:
 
     def lineage(self) -> None:
         sch = self.m["snowflake"]["schema"]
-        ev = json.loads((ROOT / "exports" / "lineage_events.json").read_text())["events"] \
-            if (ROOT / "exports" / "lineage_events.json").exists() else []
+        ev = json.loads(self.lineage_file.read_text())["events"] \
+            if self.lineage_file.exists() else []
         exp_cols = sum(len(o["facets"].get("columnLineage", {}).get("fields", {})) for e in ev for o in e["outputs"])
         anchors = {e["outputs"][0]["name"] for e in ev if e["outputs"][0]["namespace"].startswith("snowflake://")} | \
                   {e["inputs"][0]["name"] for e in ev if e["inputs"][0]["namespace"].startswith("snowflake://")}
@@ -252,7 +252,7 @@ class Reconciler:
         self.add(15, "Cross-platform column lineage (S3 field -> column)", exp_cols, col_hits)
         native = query(self.con, "SELECT COUNT(*) N FROM TABLE(SNOWFLAKE.CORE.GET_LINEAGE(%s, 'TABLE', 'UPSTREAM', 5)) "
                                  "WHERE SOURCE_OBJECT_DOMAIN IN ('TABLE','VIEW')", (f"{self.db}.{sch}.V_ORDER_METRICS_GOVERNED",))
-        skipped = len(json.loads((ROOT / "exports" / "lineage_events.json").read_text()).get("skipped", [])) if ev else 0
+        skipped = len(json.loads(self.lineage_file.read_text()).get("skipped", [])) if ev else 0
         self.add(15, "Snowflake-internal hops (native ACCESS_HISTORY)", skipped, native[0]["N"])
 
     def listing(self) -> None:
@@ -283,9 +283,9 @@ def markdown(rows: list[dict]) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mapping", default=str(ROOT / "config" / "mapping.yaml"))
-    ap.add_argument("--inventory", default=str(ROOT / "exports" / "inventory.json"))
-    ap.add_argument("--generated", default=str(ROOT / "generated"))
+    ap.add_argument("--mapping", default=str(MAPPING))
+    ap.add_argument("--inventory", default=str(EXPORTS / "inventory.json"))
+    ap.add_argument("--generated", default=str(GENERATED))
     ap.add_argument("--connection")
     ap.add_argument("--skip-functional", action="store_true", help="skip the role-switch policy test")
     args = ap.parse_args()
@@ -296,8 +296,9 @@ def main() -> None:
         con.cursor().execute("USE ROLE ACCOUNTADMIN")
         con.cursor().execute(f"USE WAREHOUSE {mapping['snowflake'].get('warehouse', 'COMPUTE_WH')}")
         rec = Reconciler(con, gen, mapping, pathlib.Path(args.generated))
+        rec.lineage_file = pathlib.Path(args.inventory).resolve().parent / "lineage_events.json"
         rec.run(not args.skip_functional)
-    exports = ROOT / "exports"
+    exports = writable(pathlib.Path(args.inventory).resolve().parent)
     (exports / "reconcile.json").write_text(json.dumps({"rows": rec.rows, "details": rec.details}, indent=2, default=str))
     md = markdown(rec.rows)
     (exports / "reconcile_report.md").write_text(md)

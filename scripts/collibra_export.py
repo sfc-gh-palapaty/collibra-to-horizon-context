@@ -22,8 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from collibra_client import Collibra
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-EXPORTS = ROOT / "exports"
+from paths import EXPORTS, ROOT, writable  # noqa: F401  (ROOT kept for callers)
 
 # Collibra asset type (or ancestor) -> capability row in docs/CAPABILITY_MAP.md
 CAPABILITY = [
@@ -201,8 +200,7 @@ def main() -> None:
 
     c = Collibra(args.base_url, args.user, args.keychain_service)
     inv = export(c, args.community)
-    out = pathlib.Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
+    out = writable(args.out)
     (out / "inventory.json").write_text(json.dumps(inv, indent=1, default=str))
     (out / "assessment.md").write_text(assessment(inv))
     print(f"exported {len(inv['assets'])} assets, {len(inv['relations'])} relations -> {out}")

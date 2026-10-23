@@ -23,7 +23,7 @@ from collections import defaultdict
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+from paths import EXPORTS, GENERATED, MAPPING, ROOT, writable  # noqa: E402,F401
 
 GLOSSARY_TYPES = ("Business Term", "KPI", "Business Dimension", "Data Category", "Policy", "Standard", "Regulation")
 
@@ -684,14 +684,13 @@ class Generator:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mapping", default=str(ROOT / "config" / "mapping.yaml"))
-    ap.add_argument("--inventory", default=str(ROOT / "exports" / "inventory.json"))
-    ap.add_argument("--out", default=str(ROOT / "generated"))
+    ap.add_argument("--mapping", default=str(MAPPING))
+    ap.add_argument("--inventory", default=str(EXPORTS / "inventory.json"))
+    ap.add_argument("--out", default=str(GENERATED))
     args = ap.parse_args()
 
     gen = Generator(json.loads(pathlib.Path(args.inventory).read_text()), yaml.safe_load(open(args.mapping)))
-    out = pathlib.Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
+    out = writable(args.out)
     for name, sql in gen.files().items():
         (out / name).write_text(sql)
         n = sum(1 for line in sql.splitlines() if line.rstrip().endswith(";") and not line.startswith("--"))

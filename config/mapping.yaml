@@ -28,9 +28,10 @@ tags:
     domain: BUSINESS_DOMAIN
     data_zone: DATA_ZONE
     certification: CERTIFICATION_STATUS
-  # Collibra tags without a value -> fixed tag/value
+  # Collibra tags without a value -> fixed tag/value. Table-level 'pii' must NOT reuse CONTAINS_PII:
+  # tag-based masking on a table-level tag would mask every STRING column of the table.
   flag_map:
-    pii: {tag: CONTAINS_PII, value: "TRUE"}
+    pii: {tag: HAS_PII_COLUMNS, value: "TRUE"}
   # Collibra asset status -> tag (row 7). Glossary statuses map separately below.
   status_tag: COLLIBRA_STATUS
 
@@ -128,7 +129,7 @@ glossary:
   # Collibra relation role -> ontology relationship type
   relationship_map:
     groups: HAS_PART
-    synonym: EQUIVALENT_TO          # only for KPI -> Business Term
+    synonym: MEASURES               # KPI -> Business Term ('Total Revenue measures Revenue')
     governed by: APPLIES_TO         # policy -> term (via represented columns)
     regulates: APPLIES_TO
   representation_role: DESCRIBES
@@ -142,7 +143,7 @@ glossary:
 # ------------------------------------------------------------------ row 9: reference data
 reference_data:
   table_prefix: REF_            # Code Set 'Customer Tier Codes' -> REF_CUSTOMER_TIER_CODES
-  allowed_values_tag: true      # also create <governance_schema>.<CODESET>_CODE tag with ALLOWED_VALUES
+  column_tag: REFERENCE_DATA    # columns with an allowed-value set get REFERENCE_DATA = '<REF table>'
 
 # ------------------------------------------------------------------ rows 12-13: data quality, contracts
 data_quality:

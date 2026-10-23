@@ -1,0 +1,26 @@
+{
+  "name": "collibra-to-horizon",
+  "version": "0.1.0",
+  "description": "Migrate governance metadata from Collibra to Snowflake Horizon Context: tags, descriptions, ownership and contacts, Business Glossary (Private Preview), metrics and semantic views, reference data, classification, Collibra Protect policies to masking and row access policies, Collibra DQ rules to Data Metric Functions with expectations, data contracts, data products to internal Marketplace listings, AI use cases, and lineage (external-to-external and column-level) via the OpenLineage REST API. Includes assessment, SQL generation, dry-run apply, and reconciliation.",
+  "author": {
+    "name": "Snowflake Field CTO - Phani Alapaty"
+  },
+  "homepage": "https://github.com/sfc-gh-palapaty/collibra-to-horizon-context",
+  "keywords": [
+    "collibra",
+    "horizon",
+    "migration",
+    "governance",
+    "catalog",
+    "business-glossary",
+    "semantic-view",
+    "masking-policy",
+    "row-access-policy",
+    "data-metric-functions",
+    "data-quality",
+    "data-products",
+    "marketplace",
+    "lineage",
+    "openlineage"
+  ]
+}

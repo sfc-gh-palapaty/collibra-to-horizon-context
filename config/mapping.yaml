@@ -1,0 +1,185 @@
+# Collibra -> Snowflake Horizon Context mapping (demo instance).
+# Customers copy config/mapping.example.yaml and edit it. Every Snowflake name the kit
+# creates or checks is defined here, so generate_sql.py, reconcile.py and the docs agree.
+
+source:
+  system: collibra
+  base_url: https://snowflake.collibra.com
+  user: phani
+  keychain_service: collibra-snowflake
+  community: Horizon Migration Demo
+  # Collibra Snowflake assets are named DB.SCHEMA.OBJECT and DB.SCHEMA.OBJECT.COLUMN
+  snowflake_name_is_fqn: true
+
+snowflake:
+  connection: default
+  account_identifier: fzb62295.us-east-1      # REST base URL host prefix
+  lineage_namespace: snowflake://FZB62295     # OpenLineage namespace for Snowflake datasets
+  database: DEMO
+  schema: COLLIBRA_MIGRATION_DEMO             # migrated data objects live here
+  governance_schema: COLLIBRA_GOVERNANCE      # DEMO.COLLIBRA_GOVERNANCE: tags, policies, contacts, DMFs
+  warehouse: HOL_ICE_WH
+
+# ------------------------------------------------------------------ row 1: tags
+# Collibra tag "key:value" -> Snowflake tag <governance_schema>.<TAG> = UPPER(value)
+tags:
+  key_map:
+    classification: DATA_CLASSIFICATION
+    domain: BUSINESS_DOMAIN
+    data_zone: DATA_ZONE
+    certification: CERTIFICATION_STATUS
+  # Collibra tags without a value -> fixed tag/value
+  flag_map:
+    pii: {tag: CONTAINS_PII, value: "TRUE"}
+  # Collibra asset status -> tag (row 7). Glossary statuses map separately below.
+  status_tag: COLLIBRA_STATUS
+
+# Collibra attributes -> Snowflake tags (row 1)
+attribute_tags:
+  Security Classification: {tag: SECURITY_CLASSIFICATION}            # column level, value UPPER + spaces->_
+  Personally Identifiable Information: {tag: CONTAINS_PII, when_true: "TRUE"}
+  Certified: {tag: CERTIFICATION_STATUS, when_true: CERTIFIED}
+
+# ------------------------------------------------------------------ rows 2-4: descriptions, owners, contacts
+descriptions:
+  object_attribute: Description
+  column_attribute: Description
+  prefix: ""                     # e.g. "[Collibra] " to mark migrated comments
+
+owners:
+  # Collibra Owner (user or group name) -> Snowflake role that receives OWNERSHIP
+  roles:
+    phani: COLLIBRA_MIG_ADMIN
+    Data Custodians: COLLIBRA_MIG_ADMIN
+    Privacy Team: COLLIBRA_MIG_GOVERNANCE
+    Data Product Governance Council: COLLIBRA_MIG_GOVERNANCE
+  grant_ownership: true          # GRANT OWNERSHIP ... COPY CURRENT GRANTS
+  prefer: direct                 # direct responsibility wins over inherited (community-level)
+
+contacts:
+  # Collibra role -> Snowflake contact purpose
+  purposes:
+    Data Steward: STEWARD
+    Data Custodian: SUPPORT
+    Owner: ACCESS_APPROVAL
+  # Collibra user/group -> Snowflake contact object (created in governance_schema)
+  people:
+    phani:                           {contact: CT_PHANI_ALAPATY, users: [PALAPATY]}
+    Data Custodians:                 {contact: CT_DATA_CUSTODIANS, email: data-custodians@example.com}
+    Privacy Team:                    {contact: CT_PRIVACY_TEAM, email: privacy-team@example.com}
+    Data Product Governance Council: {contact: CT_DP_COUNCIL, email: dp-council@example.com}
+
+# ------------------------------------------------------------------ row 5: domains
+domains:
+  tag: COLLIBRA_DOMAIN           # every migrated object tagged with its Collibra domain name
+
+# ------------------------------------------------------------------ row 10: classification
+classification:
+  # Collibra Data Category -> SNOWFLAKE.CORE.PRIVACY_CATEGORY
+  data_category_map:
+    Customer Contact Information: IDENTIFIER
+  # Column-name substring -> SNOWFLAKE.CORE.SEMANTIC_CATEGORY (applied only to categorized columns)
+  semantic_category_by_column:
+    EMAIL: EMAIL
+    PHONE: PHONE_NUMBER
+  data_category_tag: DATA_CATEGORY   # also keep the Collibra category name as a governance tag
+
+# ------------------------------------------------------------------ row 11: Collibra Protect -> runtime policies
+policies:
+  masking:
+    - collibra_policy: Mask Customer Contact Information
+      name: MP_MASK_PII_STRING
+      attach_to_tag: CONTAINS_PII              # tag-based masking: every PII-tagged STRING column inherits
+      unmasked_roles: [COLLIBRA_MIG_GOVERNANCE, ACCOUNTADMIN]
+      mask_value: "***MASKED***"
+  row_access:
+    - collibra_policy: Regional Analysts See Own Region
+      name: RAP_REGION
+      entitlements_table: REGION_ENTITLEMENTS  # (ROLE_NAME, REGION) in governance_schema
+      column: REGION
+      exempt_roles: [COLLIBRA_MIG_GOVERNANCE, COLLIBRA_MIG_ADMIN, ACCOUNTADMIN]
+      entitlements:
+        - {role: COLLIBRA_MIG_ANALYST, region: EMEA}
+  # Regulations / standards -> tags on regulated objects (row 18)
+  regulation_tag: REGULATION                   # comma-separated, e.g. 'CCPA,GDPR'
+  policy_tag: GOVERNANCE_POLICY                # Collibra Policy name(s) governing the object
+
+# ------------------------------------------------------------------ rows 6-8: glossary, metrics
+glossary:
+  domain: Collibra Revenue Migration           # Business Glossary (PrPr) domain
+  domain_description: Migrated from Collibra community 'Horizon Migration Demo'
+  # Collibra asset type -> ontology itemKind
+  kinds:
+    Business Term: TERM
+    KPI: METRIC
+    Business Dimension: TERM
+    Data Category: POLICY_CONCEPT
+    Policy: POLICY_CONCEPT
+    Standard: POLICY_CONCEPT
+    Regulation: POLICY_CONCEPT
+  # Collibra status -> action
+  status_actions:
+    Accepted: approve
+    Approved: approve
+    Candidate: draft          # stays in the steward review queue
+    Obsolete: retire          # approve, then UPDATE status DELETED (not served to Cortex)
+  # Business Terms whose only purpose is "Synonym of X" fold into X.synonyms instead of nodes
+  fold_synonym_terms: true
+  # Collibra relation role -> ontology relationship type
+  relationship_map:
+    groups: HAS_PART
+    synonym: EQUIVALENT_TO          # only for KPI -> Business Term
+    governed by: APPLIES_TO         # policy -> term (via represented columns)
+    regulates: APPLIES_TO
+  representation_role: DESCRIBES
+  semantic_view:
+    name: SV_ORDER_METRICS
+    base_table: CURATED_ORDERS
+    entity: orders
+    primary_key: ORDER_ID
+    representation_role: RELATED_SEMANTIC_VIEW
+
+# ------------------------------------------------------------------ row 9: reference data
+reference_data:
+  table_prefix: REF_            # Code Set 'Customer Tier Codes' -> REF_CUSTOMER_TIER_CODES
+  allowed_values_tag: true      # also create <governance_schema>.<CODESET>_CODE tag with ALLOWED_VALUES
+
+# ------------------------------------------------------------------ rows 12-13: data quality, contracts
+data_quality:
+  schedule: USING CRON 0 6 * * * UTC
+  # Collibra DQ rule "Finding Type" (dimension) -> DMF
+  dimension_map:
+    Completeness: {dmf: SNOWFLAKE.CORE.NULL_COUNT, expectation: "VALUE = 0"}
+    Uniqueness:   {dmf: SNOWFLAKE.CORE.DUPLICATE_COUNT, expectation: "VALUE = 0"}
+    Timeliness:   {dmf: SNOWFLAKE.CORE.FRESHNESS, expectation: "VALUE <= 86400"}
+    Volume:       {dmf: SNOWFLAKE.CORE.ROW_COUNT, expectation: "VALUE > 0", table_level: true}
+    Validity:     {custom: true, expectation_from_threshold: true}   # custom DMF: % rows passing predicate >= threshold
+  contract_tag: DATA_CONTRACT
+
+# ------------------------------------------------------------------ row 14: data products
+data_products:
+  tag: DATA_PRODUCT
+  listing:
+    enabled: true
+    share: SH_ORDER_METRICS
+    listing: ORDER_METRICS
+    title: Order Metrics
+    approver_contact: CT_DP_COUNCIL
+
+# ------------------------------------------------------------------ row 17: AI governance
+ai:
+  use_case_tag: AI_USE_CASE
+
+# ------------------------------------------------------------------ row 15: lineage
+lineage:
+  endpoint: /api/v2/lineage/external-lineage
+  pat_keychain_service: snowflake-pat-collibra-mig
+  pat_keychain_account: palapaty
+  producer: https://github.com/sfc-gh-palapaty/collibra-to-horizon-context
+  job_namespace: collibra.horizon-migration
+  # S3 file assets -> OpenLineage dataset (namespace s3://bucket, name = key)
+  s3_dataset_from_file_name: true
+  push_snowflake_to_snowflake: false   # native ACCESS_HISTORY already has these edges
+  skip_bi_tools_with_connector: [Power BI]   # Horizon Power BI connector harvests these
+  max_edges_per_event: 15000
+  account_edge_limit: 20000

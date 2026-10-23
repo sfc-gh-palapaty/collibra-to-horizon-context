@@ -15,6 +15,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import pathlib
 import re
@@ -75,7 +76,11 @@ class Inventory:
 
     def attr(self, asset: dict, name: str, default=None):
         vals = asset["attributes"].get(name)
-        return vals[0] if vals else default
+        if not vals:
+            return default
+        v = vals[0]
+        # Collibra rich-text attributes come back as escaped HTML
+        return html.unescape(re.sub(r"<[^>]+>", "", v)).strip() if isinstance(v, str) else v
 
     def owner(self, asset: dict, role: str = "Owner", prefer: str = "direct") -> str | None:
         resp = [r for r in asset["responsibilities"] if r["role"] == role]
@@ -93,6 +98,7 @@ class Generator:
         self.gov = f"{self.db}.{sf['governance_schema']}"
         self.prefix = f"{self.db}.{self.schema}."
         self.warnings: list[str] = []
+        self.retired: list[str] = []
         # Snowflake objects and columns present in Collibra
         self.objects = [a for t in ("Table", "Database View") for a in self.inv.by_type[t]
                         if a["name"].upper().startswith(self.prefix.upper())]
@@ -232,7 +238,9 @@ class Generator:
                 out.append(f"COMMENT ON {self.kind(o)} {self.fqn(o)} IS {q(d['prefix'] + desc)};")
             for c in self.columns[o["id"]]:
                 cd = self.inv.attr(c, d["column_attribute"])
-                if cd:
+                if cd and o["type"] == "Database View":
+                    out.append(f"ALTER VIEW {self.fqn(o)} ALTER COLUMN {self.col_name(c)} COMMENT {q(d['prefix'] + cd)};")
+                elif cd:
                     out.append(f"COMMENT ON COLUMN {self.fqn(o)}.{self.col_name(c)} IS {q(d['prefix'] + cd)};")
         return "\n".join(out) + "\n"
 
@@ -445,6 +453,7 @@ class Generator:
             if act in ("approve", "retire"):
                 out.append(f"SELECT SYSTEM$APPROVE_GLOSSARY_TERM({q(self.term_ref(a))});")
             if act == "retire":
+                self.retired.append(self.term_ref(a))
                 out.append(f"SELECT SYSTEM$UPDATE_GLOSSARY_TERM({q(self.term_ref(a))}, {dollar({'status': 'DELETED'})});")
             if act == "draft":
                 out.append(f"-- {a['name']}: Collibra status {a.get('status')} -> left as DRAFT for steward review")
@@ -488,7 +497,7 @@ class Generator:
         sv_metrics = {}
         try:
             _, ent, sv, _, _, metrics = self.semantic_view_parts()
-            sv_metrics = {m[4]["id"]: (ent, m[0]) for m in metrics}
+            sv_metrics = {m[4]["id"]: (ent.upper(), m[0].upper()) for m in metrics}  # unquoted names resolve upper
         except StopIteration:
             pass
         for a in assets:
@@ -650,8 +659,7 @@ class Generator:
             "    - all_internal_accounts: true",
             "locations:",
             "  access_regions:",
-            "    - name: ALL",
-        ])
+        ] + [f"    - name: {json.dumps(r)}" for r in dp.get("access_regions", ["ALL"])])
         out.append(f"CREATE ORGANIZATION LISTING IF NOT EXISTS {dp['listing']} SHARE {share} AS $$\n{manifest}\n$$;")
         return "\n".join(out) + "\n"
 
@@ -688,6 +696,8 @@ def main() -> None:
         (out / name).write_text(sql)
         n = sum(1 for line in sql.splitlines() if line.rstrip().endswith(";") and not line.startswith("--"))
         print(f"{name:34s} {n:4d} statements")
+    # retired terms disappear after the first run; apply_migration.py treats "not found" on them as done
+    (out / "retired_terms.json").write_text(json.dumps(sorted(set(gen.retired)), indent=2))
     for w in sorted(set(gen.warnings)):
         print("WARN", w)
 

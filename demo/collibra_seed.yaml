@@ -73,7 +73,7 @@ snowflake:
         REGION:          {type: STRING, description: Sales region code.}
         GROSS_AMOUNT:    {type: NUMBER, description: Order value before discounts.}
         DISCOUNT_AMOUNT: {type: NUMBER, description: Discount applied to the order.}
-        CHANNEL:         {type: STRING, description: Sales channel (WEB, STORE, PARTNER).}
+        CHANNEL:         {type: STRING, description: "Sales channel (WEB, STORE, PARTNER)."}
     CURATED_ORDERS:
       type: Table
       certified: true
@@ -236,12 +236,12 @@ kpis:
     model: V_ORDER_METRICS_GOVERNED
 
 business_dimensions:
-  - {name: Sales Region, description: Geographic sales region (NA, EMEA, APAC, LATAM)., represents: [CURATED_ORDERS.REGION], codes: Region Codes}
+  - {name: Sales Region, description: "Geographic sales region (NA, EMEA, APAC, LATAM).", represents: [CURATED_ORDERS.REGION], codes: Region Codes}
   - {name: Order Month, description: Calendar month of the order., represents: [V_ORDER_METRICS.ORDER_MONTH]}
   - {name: Sales Channel, description: Channel through which the order was placed., represents: [CURATED_ORDERS.CHANNEL]}
 
 data_categories:
-  - {name: Customer Contact Information, definition: Personal data that can be used to contact an individual (email, phone).}
+  - {name: Customer Contact Information, definition: "Personal data that can be used to contact an individual (email, phone)."}
 
 # ------------------------------------------------------------------ reference data
 code_sets:

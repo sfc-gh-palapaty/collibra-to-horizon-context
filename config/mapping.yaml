@@ -166,6 +166,8 @@ data_products:
     listing: ORDER_METRICS
     title: Order Metrics
     approver_contact: CT_DP_COUNCIL
+    # access_regions ALL needs auto-fulfillment; default to the provider's own region
+    access_regions: [PUBLIC.AWS_US_EAST_1]
 
 # ------------------------------------------------------------------ row 17: AI governance
 ai:

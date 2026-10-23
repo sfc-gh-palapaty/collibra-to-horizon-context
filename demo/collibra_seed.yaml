@@ -1,0 +1,313 @@
+# Demo content seeded into Collibra by scripts/seed_collibra_demo.py.
+# Models the S3 -> Snowflake -> Power BI flow with every metadata type the kit migrates.
+# All names resolve against the tenant operating model at runtime (see collibra_client.py).
+#
+# Responsibility owners: "user:<username>" or "group:<group name>" (existing groups only).
+
+community:
+  name: Horizon Migration Demo
+  description: >-
+    Collibra -> Snowflake Horizon Context migration PoC. Safe to delete: everything in this
+    community is demo content created by collibra-to-horizon-context/scripts/seed_collibra_demo.py.
+  # Community-level stewardship. Asset-creation workflows (e.g. Data Product onboarding)
+  # need a Business Steward candidate, or the create is rejected.
+  responsibilities:
+    Business Steward: user:phani
+    Data Steward: user:phani
+    Owner: user:phani
+
+domains:
+  s3:        {name: S3 Raw Landing,               type: Storage Catalog}
+  snowflake: {name: Snowflake DEMO,               type: Physical Data Dictionary}
+  powerbi:   {name: Power BI Order Metrics,       type: BI Catalog}
+  glossary:  {name: Revenue Glossary,             type: Glossary}
+  privacy:   {name: Privacy Data Categories,      type: Business Dimensions}
+  business:  {name: Revenue Business Assets,      type: Business Asset Domain}
+  codes:     {name: Revenue Reference Data,       type: Codelist}
+  rulebook:  {name: Revenue DQ Rulebook,          type: Rulebook}
+  policies:  {name: Revenue Data Policies,        type: Policy Domain}
+  regs:      {name: Regulations,                  type: Governance Asset Domain}
+  products:  {name: Revenue Data Products,        type: Data Product Catalog}
+
+people:
+  owner:      user:phani
+  steward:    user:phani
+  custodian:  group:Data Custodians
+  privacy:    group:Privacy Team
+  council:    group:Data Product Governance Council
+
+# ------------------------------------------------------------------ physical: S3
+s3:
+  file_system: {name: AWS S3 us-east-1, attrs: {Region: us-east-1, Description: "AWS account 194722405805 object storage"}}
+  bucket: {name: iceberg-curated-blog-data-alapaty, attrs: {Region: us-east-1, URL: "s3://iceberg-curated-blog-data-alapaty"}}
+  directory: {name: collibra_migration/raw/orders, attrs: {Location: "s3://iceberg-curated-blog-data-alapaty/collibra_migration/raw/orders/"}}
+  file:
+    name: s3://iceberg-curated-blog-data-alapaty/collibra_migration/raw/orders/orders.parquet
+    display: orders.parquet
+    attrs:
+      Description: Raw order events exported nightly by the order-management system as parquet.
+      File Type: parquet
+      File Location: s3://iceberg-curated-blog-data-alapaty/collibra_migration/raw/orders/orders.parquet
+    tags: [classification:confidential, domain:revenue, data_zone:raw, pii]
+    data_categories: [Customer Contact Information]
+  fields: [order_id, customer_id, customer_email, customer_phone, order_date, region, gross_amount, discount_amount, channel]
+
+# ------------------------------------------------------------------ physical: Snowflake
+snowflake:
+  database: DEMO
+  schema: COLLIBRA_MIGRATION_DEMO
+  objects:
+    STAGING_ORDERS:
+      type: Table
+      description: Staging copy of raw orders loaded from S3 parquet via COPY INTO. One row per order line.
+      tags: [classification:confidential, domain:revenue, data_zone:staging, pii]
+      owner: owner
+      steward: steward
+      custodian: custodian
+      columns:
+        ORDER_ID:        {type: NUMBER, pk: true, description: Unique order identifier from the order-management system.}
+        CUSTOMER_ID:     {type: STRING, description: Customer identifier.}
+        CUSTOMER_EMAIL:  {type: STRING, pii: true, security: Confidential, category: Customer Contact Information, description: Customer email address.}
+        CUSTOMER_PHONE:  {type: STRING, pii: true, security: Confidential, category: Customer Contact Information, description: Customer phone number.}
+        ORDER_DATE:      {type: DATE, description: Calendar date the order was placed.}
+        REGION:          {type: STRING, description: Sales region code.}
+        GROSS_AMOUNT:    {type: NUMBER, description: Order value before discounts.}
+        DISCOUNT_AMOUNT: {type: NUMBER, description: Discount applied to the order.}
+        CHANNEL:         {type: STRING, description: Sales channel (WEB, STORE, PARTNER).}
+    CURATED_ORDERS:
+      type: Table
+      certified: true
+      status: Accepted
+      description: Curated orders with net amount and customer tier. Certified source for revenue analytics.
+      tags: [classification:confidential, domain:revenue, data_zone:curated, certification:certified, pii]
+      owner: owner
+      steward: steward
+      custodian: custodian
+      columns:
+        ORDER_ID:       {type: NUMBER, pk: true, description: Unique order identifier.}
+        CUSTOMER_ID:    {type: STRING, description: Customer identifier.}
+        CUSTOMER_EMAIL: {type: STRING, pii: true, security: Confidential, category: Customer Contact Information, description: Customer email address.}
+        CUSTOMER_PHONE: {type: STRING, pii: true, security: Confidential, category: Customer Contact Information, description: Customer phone number.}
+        ORDER_DATE:     {type: DATE, description: Calendar date the order was placed.}
+        REGION:         {type: STRING, description: Sales region code.}
+        CHANNEL:        {type: STRING, description: Sales channel.}
+        TOTAL_AMOUNT:   {type: NUMBER, description: Net order revenue (gross minus discount).}
+        CUSTOMER_TIER:  {type: STRING, description: Loyalty tier derived from lifetime revenue.}
+    V_ORDER_METRICS:
+      type: Database View
+      description: Monthly order metrics by region and customer tier.
+      tags: [classification:internal, domain:revenue, data_zone:curated]
+      owner: owner
+      columns:
+        REGION:          {type: STRING, description: Sales region code.}
+        CUSTOMER_TIER:   {type: STRING, description: Loyalty tier.}
+        ORDER_MONTH:     {type: DATE, description: First day of the order month.}
+        ORDER_COUNT:     {type: NUMBER, description: Number of orders.}
+        TOTAL_REVENUE:   {type: NUMBER, description: Sum of net order revenue.}
+        AVG_ORDER_VALUE: {type: NUMBER, description: Average net order revenue.}
+    V_ORDER_METRICS_GOVERNED:
+      type: Database View
+      certified: true
+      status: Accepted
+      description: Governed consumption view for Power BI and AI agents, with revenue banding.
+      tags: [classification:internal, domain:revenue, data_zone:consumption, certification:certified]
+      owner: owner
+      steward: steward
+      columns:
+        REGION:          {type: STRING, description: Sales region code.}
+        CUSTOMER_TIER:   {type: STRING, description: Loyalty tier.}
+        ORDER_MONTH:     {type: DATE, description: First day of the order month.}
+        ORDER_COUNT:     {type: NUMBER, description: Number of orders.}
+        TOTAL_REVENUE:   {type: NUMBER, description: Sum of net order revenue.}
+        AVG_ORDER_VALUE: {type: NUMBER, description: Average net order revenue.}
+        REVENUE_BAND:    {type: STRING, description: "Revenue band: HIGH >= 100k, MEDIUM >= 25k, else LOW."}
+
+# ------------------------------------------------------------------ physical: Power BI
+powerbi:
+  workspace: {name: Horizon Migration Demo, description: Power BI workspace for the migration demo.}
+  data_model: {name: Order Metrics (semantic model), certified: true, description: Power BI semantic model on V_ORDER_METRICS_GOVERNED (DirectQuery).}
+  report: {name: Order Metrics (report), certified: true, description: Revenue by region and tier; revenue band slicer.}
+
+# ------------------------------------------------------------------ lineage (column level; table level is derived)
+lineage:
+  - job: land_s3_to_staging
+    description: COPY INTO STAGING_ORDERS from S3 parquet
+    from: s3
+    to: STAGING_ORDERS
+    columns:
+      order_id: [ORDER_ID]
+      customer_id: [CUSTOMER_ID]
+      customer_email: [CUSTOMER_EMAIL]
+      customer_phone: [CUSTOMER_PHONE]
+      order_date: [ORDER_DATE]
+      region: [REGION]
+      gross_amount: [GROSS_AMOUNT]
+      discount_amount: [DISCOUNT_AMOUNT]
+      channel: [CHANNEL]
+  - job: curate_orders
+    description: Net revenue + customer tier
+    from: STAGING_ORDERS
+    to: CURATED_ORDERS
+    columns:
+      ORDER_ID: [ORDER_ID]
+      CUSTOMER_ID: [CUSTOMER_ID, CUSTOMER_TIER]
+      CUSTOMER_EMAIL: [CUSTOMER_EMAIL]
+      CUSTOMER_PHONE: [CUSTOMER_PHONE]
+      ORDER_DATE: [ORDER_DATE]
+      REGION: [REGION]
+      CHANNEL: [CHANNEL]
+      GROSS_AMOUNT: [TOTAL_AMOUNT, CUSTOMER_TIER]
+      DISCOUNT_AMOUNT: [TOTAL_AMOUNT, CUSTOMER_TIER]
+  - job: aggregate_metrics
+    from: CURATED_ORDERS
+    to: V_ORDER_METRICS
+    columns:
+      REGION: [REGION]
+      CUSTOMER_TIER: [CUSTOMER_TIER]
+      ORDER_DATE: [ORDER_MONTH]
+      ORDER_ID: [ORDER_COUNT]
+      TOTAL_AMOUNT: [TOTAL_REVENUE, AVG_ORDER_VALUE]
+  - job: govern_metrics
+    from: V_ORDER_METRICS
+    to: V_ORDER_METRICS_GOVERNED
+    columns:
+      REGION: [REGION]
+      CUSTOMER_TIER: [CUSTOMER_TIER]
+      ORDER_MONTH: [ORDER_MONTH]
+      ORDER_COUNT: [ORDER_COUNT]
+      TOTAL_REVENUE: [TOTAL_REVENUE, REVENUE_BAND]
+      AVG_ORDER_VALUE: [AVG_ORDER_VALUE]
+  - job: powerbi_semantic_model
+    from: V_ORDER_METRICS_GOVERNED
+    to: powerbi.data_model
+  - job: powerbi_report
+    from: powerbi.data_model
+    to: powerbi.report
+
+# ------------------------------------------------------------------ glossary
+glossary:
+  - name: Revenue
+    status: Accepted
+    definition: Net monetary value of orders after discounts, excluding tax and shipping.
+    example: "Order with gross 100.00 and discount 5.00 contributes 95.00 revenue."
+    synonyms: [Net Sales, Turnover]
+    represents: [CURATED_ORDERS.TOTAL_AMOUNT, V_ORDER_METRICS.TOTAL_REVENUE, V_ORDER_METRICS_GOVERNED.TOTAL_REVENUE]
+  - name: Customer Tier
+    status: Accepted
+    definition: Loyalty segment assigned from lifetime revenue (Bronze, Silver, Gold, Platinum).
+    represents: [CURATED_ORDERS.CUSTOMER_TIER, V_ORDER_METRICS_GOVERNED.CUSTOMER_TIER]
+    codes: Customer Tier Codes
+  - name: Order Date
+    status: Accepted
+    definition: Calendar date on which the customer placed the order.
+    represents: [STAGING_ORDERS.ORDER_DATE, CURATED_ORDERS.ORDER_DATE]
+  - name: Customer
+    status: Accepted
+    definition: A person or organization that has placed at least one order.
+    groups: [Customer Tier, Customer Email]
+    represents: [CURATED_ORDERS.CUSTOMER_ID]
+  - name: Customer Email
+    status: Candidate
+    definition: Primary email address used to contact the customer. Personal data under GDPR.
+    represents: [CURATED_ORDERS.CUSTOMER_EMAIL]
+  - name: Gross Sales
+    status: Obsolete
+    definition: Deprecated. Use Revenue (net of discounts) instead.
+
+kpis:
+  - name: Total Revenue
+    description: Sum of net order revenue.
+    calculation: SUM(TOTAL_AMOUNT)
+    sql: SELECT SUM(TOTAL_AMOUNT) FROM DEMO.COLLIBRA_MIGRATION_DEMO.CURATED_ORDERS
+    term: Revenue
+    calculated_using: [CURATED_ORDERS.TOTAL_AMOUNT]
+    model: V_ORDER_METRICS_GOVERNED
+  - name: Order Count
+    description: Number of distinct orders.
+    calculation: COUNT(DISTINCT ORDER_ID)
+    sql: SELECT COUNT(DISTINCT ORDER_ID) FROM DEMO.COLLIBRA_MIGRATION_DEMO.CURATED_ORDERS
+    calculated_using: [CURATED_ORDERS.ORDER_ID]
+    model: V_ORDER_METRICS_GOVERNED
+  - name: Average Order Value
+    description: Mean net revenue per order.
+    calculation: AVG(TOTAL_AMOUNT)
+    sql: SELECT AVG(TOTAL_AMOUNT) FROM DEMO.COLLIBRA_MIGRATION_DEMO.CURATED_ORDERS
+    calculated_using: [CURATED_ORDERS.TOTAL_AMOUNT]
+    model: V_ORDER_METRICS_GOVERNED
+
+business_dimensions:
+  - {name: Sales Region, description: Geographic sales region (NA, EMEA, APAC, LATAM)., represents: [CURATED_ORDERS.REGION], codes: Region Codes}
+  - {name: Order Month, description: Calendar month of the order., represents: [V_ORDER_METRICS.ORDER_MONTH]}
+  - {name: Sales Channel, description: Channel through which the order was placed., represents: [CURATED_ORDERS.CHANNEL]}
+
+data_categories:
+  - {name: Customer Contact Information, definition: Personal data that can be used to contact an individual (email, phone).}
+
+# ------------------------------------------------------------------ reference data
+code_sets:
+  - name: Customer Tier Codes
+    description: Loyalty tiers and their lifetime revenue thresholds.
+    values:
+      - {code: BRONZE,   description: Lifetime revenue below 6000,   example: "0"}
+      - {code: SILVER,   description: Lifetime revenue 6000 - 8999,  example: "6000"}
+      - {code: GOLD,     description: Lifetime revenue 9000 - 11999, example: "9000"}
+      - {code: PLATINUM, description: Lifetime revenue 12000+,       example: "12000"}
+    applies_to: [CURATED_ORDERS.CUSTOMER_TIER]
+  - name: Region Codes
+    description: Sales regions.
+    values:
+      - {code: NA,    description: North America}
+      - {code: EMEA,  description: Europe, Middle East and Africa}
+      - {code: APAC,  description: Asia Pacific}
+      - {code: LATAM, description: Latin America}
+    applies_to: [CURATED_ORDERS.REGION, STAGING_ORDERS.REGION]
+
+# ------------------------------------------------------------------ data quality
+dq_rules:
+  - {name: "CURATED_ORDERS.ORDER_ID not null", column: CURATED_ORDERS.ORDER_ID, dimension: Completeness, predicate: ORDER_ID IS NOT NULL, threshold: 100, passing: 1.0, rows: 2000}
+  - {name: "CURATED_ORDERS.ORDER_ID unique", column: CURATED_ORDERS.ORDER_ID, dimension: Uniqueness, predicate: COUNT(*) = COUNT(DISTINCT ORDER_ID), threshold: 100, passing: 1.0, rows: 2000}
+  - {name: "CURATED_ORDERS.TOTAL_AMOUNT non-negative", column: CURATED_ORDERS.TOTAL_AMOUNT, dimension: Validity, predicate: TOTAL_AMOUNT >= 0, threshold: 99.5, passing: 1.0, rows: 2000}
+  - {name: "CURATED_ORDERS.CUSTOMER_EMAIL valid format", column: CURATED_ORDERS.CUSTOMER_EMAIL, dimension: Validity, predicate: "REGEXP_LIKE(CUSTOMER_EMAIL, '^[^@]+@[^@]+[.][^@]+$')", threshold: 98, passing: 1.0, rows: 2000}
+  - {name: "CURATED_ORDERS freshness 24h", column: CURATED_ORDERS._CURATED_AT, dimension: Timeliness, predicate: "MAX(_CURATED_AT) >= DATEADD(hour, -24, CURRENT_TIMESTAMP())", threshold: 100, passing: 1.0, rows: 1}
+  - {name: "STAGING_ORDERS row count > 0", column: STAGING_ORDERS.ORDER_ID, dimension: Volume, predicate: COUNT(*) > 0, threshold: 100, passing: 1.0, rows: 2000}
+
+data_contracts:
+  - name: Order Metrics Contract
+    description: Producer commitments for V_ORDER_METRICS_GOVERNED consumed by Finance BI and AI agents.
+    attrs: {Latency: 24 hours, Retention Period: 365 days, Uptime Percentage: 99.5, Support Availability: "Business hours, US Eastern", Response Time: 4 hours}
+    governs: [V_ORDER_METRICS_GOVERNED]
+    rules: ["CURATED_ORDERS.ORDER_ID not null", "CURATED_ORDERS.ORDER_ID unique", "CURATED_ORDERS freshness 24h"]
+
+data_products:
+  - name: Order Metrics
+    status: Accepted
+    description: Governed monthly revenue metrics by region and tier for Finance and AI consumers.
+    attrs: {Business Value: Single certified source of revenue KPIs for FP&A and the revenue agent.}
+    represents: [V_ORDER_METRICS_GOVERNED]
+    terms: [Revenue, Customer Tier]
+    owner: owner
+    steward: council
+
+# ------------------------------------------------------------------ policies, standards, regulations (Protect-style)
+policies:
+  - name: Mask Customer Contact Information
+    description: Mask email and phone for every role except governance. Enforced via Collibra Protect.
+    scope: "type=masking; data_category=Customer Contact Information; unmasked_for=COLLIBRA_MIG_GOVERNANCE; method=full"
+    applies_to: [STAGING_ORDERS.CUSTOMER_EMAIL, STAGING_ORDERS.CUSTOMER_PHONE, CURATED_ORDERS.CUSTOMER_EMAIL, CURATED_ORDERS.CUSTOMER_PHONE]
+  - name: Regional Analysts See Own Region
+    description: Analysts only see orders for their assigned region. Enforced via Collibra Protect row filter.
+    scope: "type=row_filter; column=REGION; mapping_table=REGION_ENTITLEMENTS; exempt=COLLIBRA_MIG_GOVERNANCE,COLLIBRA_MIG_ADMIN"
+    applies_to: [CURATED_ORDERS]
+standards:
+  - {name: PII Handling Standard, description: PII must be classified, masked by default and retained no longer than 365 days., policy: Mask Customer Contact Information}
+regulations:
+  - {name: GDPR, description: EU General Data Protection Regulation., regulates: [CURATED_ORDERS.CUSTOMER_EMAIL, CURATED_ORDERS.CUSTOMER_PHONE, STAGING_ORDERS.CUSTOMER_EMAIL, STAGING_ORDERS.CUSTOMER_PHONE]}
+  - {name: CCPA, description: California Consumer Privacy Act., regulates: [CURATED_ORDERS.CUSTOMER_EMAIL]}
+
+# ------------------------------------------------------------------ AI governance
+ai_use_cases:
+  - name: Revenue Forecasting
+    description: Monthly revenue forecast by region used in FP&A planning.
+    attrs: {Business Value: Improves forecast accuracy for quarterly planning., Training Data Description: 24 months of CURATED_ORDERS aggregated by region and month.}
+    represents: [CURATED_ORDERS]
+    terms: [Revenue]

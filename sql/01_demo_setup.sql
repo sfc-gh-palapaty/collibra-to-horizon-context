@@ -1,0 +1,131 @@
+-- 01_demo_setup.sql
+-- Demo pipeline for the Collibra -> Horizon Context migration PoC:
+--   S3 raw parquet -> STAGING_ORDERS -> CURATED_ORDERS -> V_ORDER_METRICS -> V_ORDER_METRICS_GOVERNED -> Power BI
+-- Objects are created WITHOUT governance metadata (no tags, comments, owners, policies, DMFs).
+-- That metadata lives in Collibra and is applied by the migration kit.
+--
+-- Prereq: a storage integration that can read/write the bucket prefix below.
+-- Customer runs: replace S3_PARQ_INTEGRATION / bucket with your own, or skip the UNLOAD step
+-- if your raw files already exist.
+
+USE ROLE ACCOUNTADMIN;
+USE WAREHOUSE HOL_ICE_WH;
+SET CURRENT_USER_FOR_DEMO = CURRENT_USER();
+
+-- ---------------------------------------------------------------- roles
+CREATE ROLE IF NOT EXISTS COLLIBRA_MIG_ADMIN      COMMENT = 'Collibra migration demo: data platform owner';
+CREATE ROLE IF NOT EXISTS COLLIBRA_MIG_GOVERNANCE COMMENT = 'Collibra migration demo: governance / stewardship';
+CREATE ROLE IF NOT EXISTS COLLIBRA_MIG_ANALYST    COMMENT = 'Collibra migration demo: regional analyst (masked PII)';
+GRANT ROLE COLLIBRA_MIG_ADMIN      TO ROLE SYSADMIN;
+GRANT ROLE COLLIBRA_MIG_GOVERNANCE TO ROLE SYSADMIN;
+GRANT ROLE COLLIBRA_MIG_ANALYST    TO ROLE SYSADMIN;
+GRANT ROLE COLLIBRA_MIG_ADMIN      TO USER IDENTIFIER($CURRENT_USER_FOR_DEMO);
+GRANT ROLE COLLIBRA_MIG_GOVERNANCE TO USER IDENTIFIER($CURRENT_USER_FOR_DEMO);
+GRANT ROLE COLLIBRA_MIG_ANALYST    TO USER IDENTIFIER($CURRENT_USER_FOR_DEMO);
+
+-- ---------------------------------------------------------------- schema
+CREATE SCHEMA IF NOT EXISTS DEMO.COLLIBRA_MIGRATION_DEMO
+  COMMENT = 'Collibra -> Snowflake Horizon Context migration PoC';
+USE SCHEMA DEMO.COLLIBRA_MIGRATION_DEMO;
+
+GRANT USAGE ON DATABASE DEMO TO ROLE COLLIBRA_MIG_ADMIN;
+GRANT USAGE ON DATABASE DEMO TO ROLE COLLIBRA_MIG_GOVERNANCE;
+GRANT USAGE ON DATABASE DEMO TO ROLE COLLIBRA_MIG_ANALYST;
+GRANT USAGE ON SCHEMA DEMO.COLLIBRA_MIGRATION_DEMO TO ROLE COLLIBRA_MIG_ADMIN;
+GRANT USAGE ON SCHEMA DEMO.COLLIBRA_MIGRATION_DEMO TO ROLE COLLIBRA_MIG_GOVERNANCE;
+GRANT USAGE ON SCHEMA DEMO.COLLIBRA_MIGRATION_DEMO TO ROLE COLLIBRA_MIG_ANALYST;
+GRANT USAGE ON WAREHOUSE HOL_ICE_WH TO ROLE COLLIBRA_MIG_ADMIN;
+GRANT USAGE ON WAREHOUSE HOL_ICE_WH TO ROLE COLLIBRA_MIG_GOVERNANCE;
+GRANT USAGE ON WAREHOUSE HOL_ICE_WH TO ROLE COLLIBRA_MIG_ANALYST;
+
+-- ---------------------------------------------------------------- S3 landing
+CREATE FILE FORMAT IF NOT EXISTS FF_PARQUET TYPE = PARQUET;
+
+CREATE STAGE IF NOT EXISTS S3_RAW_ORDERS
+  URL = 's3://iceberg-curated-blog-data-alapaty/collibra_migration/raw/'
+  STORAGE_INTEGRATION = S3_PARQ_INTEGRATION
+  FILE_FORMAT = FF_PARQUET
+  COMMENT = 'Raw order parquet landing zone (source system export)';
+
+-- The raw file is landed in S3 by scripts/upload_raw_to_s3.py (S3 is the true origin of lineage).
+LIST @S3_RAW_ORDERS/orders/;
+
+-- ---------------------------------------------------------------- staging
+CREATE OR REPLACE TABLE STAGING_ORDERS (
+    ORDER_ID         NUMBER,
+    CUSTOMER_ID      STRING,
+    CUSTOMER_EMAIL   STRING,
+    CUSTOMER_PHONE   STRING,
+    ORDER_DATE       DATE,
+    REGION           STRING,
+    GROSS_AMOUNT     NUMBER(12,2),
+    DISCOUNT_AMOUNT  NUMBER(12,2),
+    CHANNEL          STRING,
+    _LOADED_AT       TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP()
+);
+
+COPY INTO STAGING_ORDERS (ORDER_ID, CUSTOMER_ID, CUSTOMER_EMAIL, CUSTOMER_PHONE, ORDER_DATE,
+                          REGION, GROSS_AMOUNT, DISCOUNT_AMOUNT, CHANNEL)
+FROM (
+  SELECT $1:order_id::NUMBER, $1:customer_id::STRING, $1:customer_email::STRING,
+         $1:customer_phone::STRING, $1:order_date::DATE, $1:region::STRING,
+         $1:gross_amount::NUMBER(12,2), $1:discount_amount::NUMBER(12,2), $1:channel::STRING
+  FROM @S3_RAW_ORDERS/orders/
+)
+FILE_FORMAT = (FORMAT_NAME = FF_PARQUET)
+FORCE = TRUE;
+
+-- ---------------------------------------------------------------- reference data (populated from Collibra code sets by the kit)
+CREATE OR REPLACE TABLE REF_CUSTOMER_TIER (
+    TIER_CODE STRING, TIER_NAME STRING, MIN_LIFETIME_REVENUE NUMBER(12,2), SORT_ORDER NUMBER
+);
+
+-- ---------------------------------------------------------------- curated
+CREATE OR REPLACE TABLE CURATED_ORDERS AS
+WITH ltv AS (
+    SELECT CUSTOMER_ID, SUM(GROSS_AMOUNT - DISCOUNT_AMOUNT) AS lifetime_revenue
+    FROM STAGING_ORDERS GROUP BY CUSTOMER_ID
+)
+SELECT
+    s.ORDER_ID,
+    s.CUSTOMER_ID,
+    s.CUSTOMER_EMAIL,
+    s.CUSTOMER_PHONE,
+    s.ORDER_DATE,
+    s.REGION,
+    s.CHANNEL,
+    (s.GROSS_AMOUNT - s.DISCOUNT_AMOUNT)::NUMBER(12,2) AS TOTAL_AMOUNT,
+    CASE WHEN l.lifetime_revenue >= 12000 THEN 'PLATINUM'
+         WHEN l.lifetime_revenue >=  9000 THEN 'GOLD'
+         WHEN l.lifetime_revenue >=  6000 THEN 'SILVER'
+         ELSE 'BRONZE' END                             AS CUSTOMER_TIER,
+    CURRENT_TIMESTAMP()                                AS _CURATED_AT
+FROM STAGING_ORDERS s
+JOIN ltv l USING (CUSTOMER_ID);
+
+-- ---------------------------------------------------------------- consumption
+CREATE OR REPLACE VIEW V_ORDER_METRICS AS
+SELECT REGION, CUSTOMER_TIER, DATE_TRUNC('month', ORDER_DATE) AS ORDER_MONTH,
+       COUNT(*)             AS ORDER_COUNT,
+       SUM(TOTAL_AMOUNT)    AS TOTAL_REVENUE,
+       AVG(TOTAL_AMOUNT)    AS AVG_ORDER_VALUE
+FROM CURATED_ORDERS
+GROUP BY 1, 2, 3;
+
+CREATE OR REPLACE SECURE VIEW V_ORDER_METRICS_GOVERNED AS
+SELECT REGION, CUSTOMER_TIER, ORDER_MONTH, ORDER_COUNT, TOTAL_REVENUE, AVG_ORDER_VALUE,
+       CASE WHEN TOTAL_REVENUE >= 100000 THEN 'HIGH'
+            WHEN TOTAL_REVENUE >=  25000 THEN 'MEDIUM'
+            ELSE 'LOW' END AS REVENUE_BAND
+FROM V_ORDER_METRICS;
+
+-- ---------------------------------------------------------------- access for demo roles
+GRANT SELECT ON ALL TABLES IN SCHEMA DEMO.COLLIBRA_MIGRATION_DEMO TO ROLE COLLIBRA_MIG_GOVERNANCE;
+GRANT SELECT ON ALL VIEWS  IN SCHEMA DEMO.COLLIBRA_MIGRATION_DEMO TO ROLE COLLIBRA_MIG_GOVERNANCE;
+GRANT SELECT ON TABLE CURATED_ORDERS          TO ROLE COLLIBRA_MIG_ANALYST;
+GRANT SELECT ON VIEW  V_ORDER_METRICS_GOVERNED TO ROLE COLLIBRA_MIG_ANALYST;
+
+-- ---------------------------------------------------------------- sanity
+SELECT 'STAGING_ORDERS' t, COUNT(*) n FROM STAGING_ORDERS
+UNION ALL SELECT 'CURATED_ORDERS', COUNT(*) FROM CURATED_ORDERS
+UNION ALL SELECT 'V_ORDER_METRICS_GOVERNED', COUNT(*) FROM V_ORDER_METRICS_GOVERNED;

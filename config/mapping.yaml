@@ -183,6 +183,8 @@ lineage:
   # S3 file assets -> OpenLineage dataset (namespace s3://bucket, name = key)
   s3_dataset_from_file_name: true
   push_snowflake_to_snowflake: false   # native ACCESS_HISTORY already has these edges
-  skip_bi_tools_with_connector: [Power BI]   # Horizon Power BI connector harvests these
+  # Demo account has no Horizon Power BI connector configured, so Power BI hops are pushed via OpenLineage.
+  # Set to [Power BI] once the connector harvests the workspace (then run push_openlineage.py --delete first).
+  skip_bi_tools_with_connector: []
   max_edges_per_event: 15000
   account_edge_limit: 20000

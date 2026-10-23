@@ -24,6 +24,7 @@ from snowflake.connector.util_text import split_statements
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from sf import ROOT, connect  # noqa: E402
+import glossary_util  # noqa: E402
 
 GATED = {"11": "--with-policies", "12": "--approve-glossary", "13": "--with-listing"}
 ALREADY = re.compile(r"already exists|already (approved|associated|has)|duplicate|is already", re.I)
@@ -52,11 +53,30 @@ def envelope_error(value) -> str | None:
     return None
 
 
+DRAFT_ASSET = re.compile(r"SYSTEM\$DRAFT_GLOSSARY_ASSET\('((?:[^']|'')*)', \$\$(.*?)\$\$", re.S)
+
+
+def existing_drafts(cur, s: str, cache: dict) -> bool:
+    """True when a DRAFT_GLOSSARY_ASSET statement would duplicate a pending suggestion (that call is not idempotent)."""
+    m = DRAFT_ASSET.search(s)
+    if not m:
+        return False
+    ref_term = m.group(1).replace("''", "'")
+    domain, _, term = ref_term.partition(".")
+    if domain not in cache:
+        cache[domain] = glossary_util.pending_associations(cur, domain)
+    return (term, glossary_util.asset_key(json.loads(m.group(2)))) in cache[domain]
+
+
 def run_step(con, path: pathlib.Path, retired: list[str]) -> dict:
     res = {"file": path.name, "ok": 0, "already": 0, "failed": 0, "errors": []}
     cur = con.cursor()
+    pending: dict = {}
     for s in statements(path):
         gone = any(f"'{t}'" in s for t in retired)
+        if existing_drafts(cur, s, pending):
+            res["already"] += 1
+            continue
         try:
             cur.execute(s)
             row = cur.fetchone() if cur.description else None
@@ -84,10 +104,14 @@ def main() -> None:
     ap.add_argument("--with-policies", action="store_true", help="step 11: masking and row access policies")
     ap.add_argument("--approve-glossary", action="store_true", help="step 12: approve migrated terms by FQN")
     ap.add_argument("--with-listing", action="store_true", help="step 13: share + organization listing")
-    ap.add_argument("--only", nargs="*", help="step numbers, e.g. 02 03")
+    ap.add_argument("--only", nargs="*", help="step numbers, e.g. 02 03 or 02,03")
+    ap.add_argument("--mapping", help="accepted for symmetry with the other scripts; SQL is already generated")
     ap.add_argument("--dir", default=str(ROOT / "generated"))
     ap.add_argument("--connection")
+    ap.add_argument("-v", "--verbose", action="store_true", help="dry run: print every statement")
     args = ap.parse_args()
+    if args.only:
+        args.only = [p.zfill(2) for o in args.only for p in o.split(",") if p]
 
     enabled = {"11": args.with_policies, "12": args.approve_glossary, "13": args.with_listing}
     files = sorted(pathlib.Path(args.dir).glob("APPLY_*.sql"))
@@ -106,6 +130,9 @@ def main() -> None:
     if not args.apply:
         for f in plan:
             print(f"plan {f.name:34s} {len(statements(f)):4d} statements")
+            if args.verbose:
+                for s in statements(f):
+                    print("   ", s.replace("\n", " ")[:200])
         print("dry run: add --apply to execute")
         return
 

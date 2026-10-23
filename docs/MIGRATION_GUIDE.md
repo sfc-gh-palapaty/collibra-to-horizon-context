@@ -490,24 +490,47 @@ After each wave:
 
 ## 11. Results
 
-Run `reconcile.py` to fill in this table for each wave.
+Reference run against the demo (Snowflake account FZB62295, Collibra community "Horizon Migration Demo": 98 assets,
+162 relations), 2026-10-23. Produced by `scripts/reconcile.py`, which computes the expected values from the Collibra
+export with the same logic that generated the SQL, then reads the live state back from Snowflake.
+Re-run it for each wave; it writes `exports/reconcile.md` and exits non-zero on any mismatch.
 
-| Capability | Expected (from export) | Result |
-|---|---|---|
-| Tags | Tag assignments per object/column | TBD - filled by reconcile run |
-| Comments | Object and column descriptions | TBD - filled by reconcile run |
-| Ownership | Owner role per object | TBD - filled by reconcile run |
-| Contacts | Contacts and purposes per object | TBD - filled by reconcile run |
-| Classification | Privacy / semantic category per column | TBD - filled by reconcile run |
-| Masking | Policy on PII-tagged columns | TBD - filled by reconcile run |
-| Row access | Policy on regional tables | TBD - filled by reconcile run |
-| Reference data | Code sets and values | TBD - filled by reconcile run |
-| Semantic view | Metrics and dimensions | TBD - filled by reconcile run |
-| Glossary | Terms, statuses, synonyms, relationships | TBD - filled by reconcile run |
-| DMFs | Rules with expectations | TBD - filled by reconcile run |
-| Listing | Data product listing | TBD - filled by reconcile run |
-| External lineage | External object edges | TBD - filled by reconcile run |
-| Column lineage | Column-level edges | TBD - filled by reconcile run |
+| Capability | Collibra (expected) | Snowflake (live) | Status |
+|---|---|---|---|
+| Tags, attributes, domains, statuses -> object tags | 47 assignments | 47 | PASS |
+| Descriptions -> object and column comments | 35 | 35 | PASS |
+| Owner responsibility -> role ownership | 4 objects | 4 | PASS |
+| Stewardship responsibilities -> contacts (STEWARD / SUPPORT / ACCESS_APPROVAL) | 10 | 10 | PASS |
+| Data Categories -> `SNOWFLAKE.CORE.PRIVACY_CATEGORY` | 4 columns | 4 | PASS |
+| Code Sets -> reference tables | 8 code values | 8 | PASS |
+| KPIs -> semantic view metrics | 3 | 3 | PASS |
+| Business Dimensions / Terms -> semantic view dimensions (with synonyms) | 5 | 5 | PASS |
+| Accepted terms and KPIs -> approved glossary terms | 7 | 7 | PASS |
+| Candidate assets -> draft glossary terms (steward review queue) | 10 | 10 | PASS |
+| Obsolete terms -> retired | 1 | 1 | PASS |
+| Term relations -> glossary relationships | 2 | 2 | PASS |
+| Term "represents" -> active asset associations | 12 | 12 | PASS |
+| Candidate term "represents" -> draft associations | 19 | 19 | PASS |
+| DQ rules -> DMFs with expectations | 6 | 6 | PASS |
+| Protect masking -> tag-based masking on PII columns | 4 columns | 4 | PASS |
+| Protect row filter -> row access policy | 1 | 1 | PASS |
+| Functional: analyst role sees only its entitled region | EMEA | EMEA only, 500 of 2,000 rows | PASS |
+| Functional: analyst role sees PII masked | 0 unmasked | 0 unmasked | PASS |
+| Cross-platform lineage (OpenLineage object edges: S3 -> Snowflake -> Power BI) | 3 | 3 | PASS |
+| Cross-platform column lineage (S3 parquet field -> Snowflake column) | 9 | 9 | PASS |
+| Snowflake-internal hops (native lineage, not pushed) | 3 | 3 | PASS |
+| Data Product -> organization listing | 1 | 1 (PUBLISHED) | PASS |
+
+Issues found and fixed during the reference run (all are handled by the kit now):
+
+- `COMMENT ON COLUMN` fails on views; view columns use `ALTER VIEW ... ALTER COLUMN ... COMMENT`.
+- Collibra rich-text attributes are HTML-escaped (`&gt;`); the generator unescapes and strips tags.
+- Semantic view entity and metric names resolve in upper case when glossary associations reference them.
+- An organization listing with `access_regions: ALL` requires auto-fulfillment; the demo targets the provider's region.
+- `SYSTEM$DRAFT_GLOSSARY_ASSET` is not idempotent. `apply_migration.py` skips drafts that are already pending, and
+  `scripts/glossary_util.py` removes duplicates within the migration's glossary domain only.
+- `SYSTEM$GET_LINEAGE` shows the S3 file twice upstream of `STAGING_ORDERS`: as the native stage node and as the
+  OpenLineage external node. Only the external node carries column lineage to the parquet fields.
 
 ---
 
@@ -576,7 +599,7 @@ FROM TABLE(SNOWFLAKE.CORE.GET_LINEAGE(
 GROUP BY ALL
 ORDER BY distance;
 
--- Lineage: downstream BI nodes from the Horizon connector
+-- Lineage: downstream BI nodes (pushed via OpenLineage in the demo; from the Horizon connector when configured)
 SELECT DISTINCT target_object_name, target_object_domain, distance
 FROM TABLE(SNOWFLAKE.CORE.GET_LINEAGE(
   '<DB>.<SCHEMA>.V_ORDER_METRICS_GOVERNED', 'VIEW', 'DOWNSTREAM', 2));
@@ -601,10 +624,14 @@ python3 scripts/seed_collibra_demo.py --teardown      # delete the "Horizon Migr
 ```
 
 ```sql
--- Drop the listing and share first, if they were created with --with-listing
+-- Listing and share first (a published listing must be unpublished before it can be dropped)
+ALTER LISTING IF EXISTS ORDER_METRICS UNPUBLISH;
 DROP LISTING IF EXISTS ORDER_METRICS;
 DROP SHARE IF EXISTS SH_ORDER_METRICS;
+-- Data schema next: removes tag assignments, row access policy references, DMFs, semantic view, reference tables
 DROP SCHEMA IF EXISTS DEMO.COLLIBRA_MIGRATION_DEMO;
+-- Then governance objects: detach the masking policy from its tag before dropping the schema
+ALTER TAG IF EXISTS DEMO.COLLIBRA_GOVERNANCE.CONTAINS_PII UNSET MASKING POLICY DEMO.COLLIBRA_GOVERNANCE.MP_MASK_PII_STRING;
 DROP SCHEMA IF EXISTS DEMO.COLLIBRA_GOVERNANCE;
 DROP ROLE IF EXISTS COLLIBRA_MIG_ANALYST;
 DROP ROLE IF EXISTS COLLIBRA_MIG_GOVERNANCE;

@@ -63,9 +63,13 @@ Business Glossary and Horizon Context are preview features. Confirm enablement w
    python3 "$KIT/scripts/reconcile.py"                         # verify -> exports/reconcile_report.md
    ```
 
-In Cortex Code, the same flow is available as these skills (namespaced by the plugin):
+In Cortex Code, start from your working directory with `/collibra-start` (or `$collibra-start`). It shows
+progress, then loads each skill below in order. You confirm before every step and sign it off before the
+next one starts. Stop at any point; running it again resumes at the first unfinished step
+(`python3 "$KIT/scripts/migration_status.py"` shows the same table). The step skills, namespaced by the plugin:
 
-- `collibra-to-horizon:collibra-assess` (start here)
+- `collibra-to-horizon:collibra-start` (start here)
+- `collibra-to-horizon:collibra-assess`
 - `collibra-to-horizon:collibra-migrate`
 - `collibra-to-horizon:collibra-glossary`
 - `collibra-to-horizon:collibra-protect`
@@ -82,12 +86,13 @@ flow (export, 13 apply steps, lineage push, reconcile 23/23) run from a clean wo
 | Path | Contents |
 |---|---|
 | `config/` | `mapping.yaml` (demo), `mapping.example.yaml` (customer template) |
-| `scripts/` | `collibra_export.py`, `generate_sql.py`, `apply_migration.py`, `push_openlineage.py`, `reconcile.py`, Collibra/Snowflake clients; demo-only `seed_collibra_demo.py`, `upload_raw_to_s3.py` |
+| `scripts/` | `collibra_export.py`, `generate_sql.py`, `apply_migration.py`, `push_openlineage.py`, `reconcile.py`, `migration_status.py`, Collibra/Snowflake clients; demo-only `seed_collibra_demo.py`, `upload_raw_to_s3.py` |
 | `generated/` | `APPLY_*.sql` produced by `generate_sql.py` (review before applying) |
 | `exports/` | `inventory.json`, `assessment.md` produced by the export |
 | `sql/` | `01_demo_setup.sql`: demo pipeline objects without governance metadata |
 | `demo/` | `collibra_seed.yaml` (demo Collibra content), `POWER_BI.md` |
-| `skills/` | Cortex Code skills |
+| `skills/` | Cortex Code skills (`collibra-start` orchestrates the other eight) |
+| `commands/` | `/collibra-start` slash command |
 | `docs/` | Migration guide and capability map |
 
 ## Safety

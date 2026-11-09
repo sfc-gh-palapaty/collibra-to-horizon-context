@@ -87,4 +87,6 @@ cd "[WORK]"
 - DMFs on views: supported on regular views but not on all object types; attach to the base table instead.
 
 ## Related skills
+- Step 5 of 8 in `collibra-start`, which owns the order. When this skill finishes, or if it was triggered directly
+  mid-migration, load `collibra-to-horizon:collibra-start` for progress and sign-off before any other step.
 - `collibra-migrate` (before), `collibra-products` (contracts on data products), `migration-reconcile`.

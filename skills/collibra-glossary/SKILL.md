@@ -101,4 +101,6 @@ Code `business-ontology` skill, the documented authoring surface, or in Snowsigh
 over curated content without reviewing the diff.
 
 ## Related skills
+- Step 3 of 8 in `collibra-start`, which owns the order. When this skill finishes, or if it was triggered directly
+  mid-migration, load `collibra-to-horizon:collibra-start` for progress and sign-off before any other step.
 - `collibra-migrate` (before), `collibra-protect` (policy concepts), `migration-reconcile`.

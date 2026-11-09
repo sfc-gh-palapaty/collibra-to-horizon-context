@@ -82,5 +82,7 @@ cd "[WORK]"
 - Lineage FAIL for Power BI: connector not synced; see `[ROOT]/demo/POWER_BI.md`.
 
 ## Related skills
+- Step 8 of 8 in `collibra-start`, which owns the order. When this skill finishes, or if it was triggered directly
+  mid-migration, load `collibra-to-horizon:collibra-start` for progress and sign-off before any other step.
 - `collibra-assess`, `collibra-migrate`, `collibra-glossary`, `collibra-protect`, `collibra-quality`,
   `collibra-products`, `collibra-lineage`.

@@ -83,5 +83,7 @@ cd "[WORK]"
   `collibra-protect`.
 
 ## Related skills
+- Step 6 of 8 in `collibra-start`, which owns the order. When this skill finishes, or if it was triggered directly
+  mid-migration, load `collibra-to-horizon:collibra-start` for progress and sign-off before any other step.
 - `collibra-protect` (apply first when shared data is sensitive), `collibra-quality` (contracts),
   `migration-reconcile`.

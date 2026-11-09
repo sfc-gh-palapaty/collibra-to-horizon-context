@@ -89,5 +89,7 @@ cd "[WORK]"
 - Re-runs: files are idempotent (IF NOT EXISTS, SET overwrites); re-applying is safe.
 
 ## Related skills
+- Step 2 of 8 in `collibra-start`, which owns the order. When this skill finishes, or if it was triggered directly
+  mid-migration, load `collibra-to-horizon:collibra-start` for progress and sign-off before any other step.
 - `collibra-assess` (before), `collibra-glossary`, `collibra-protect`, `collibra-quality`,
   `collibra-products`, `migration-reconcile`.

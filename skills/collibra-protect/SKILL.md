@@ -96,4 +96,6 @@ cd "[WORK]"
   `classification` mapping and regenerate.
 
 ## Related skills
+- Step 4 of 8 in `collibra-start`, which owns the order. When this skill finishes, or if it was triggered directly
+  mid-migration, load `collibra-to-horizon:collibra-start` for progress and sign-off before any other step.
 - `collibra-migrate` (tags), `collibra-glossary` (policy concepts), `migration-reconcile`.

@@ -313,6 +313,10 @@ python3 scripts/seed_collibra_demo.py             # seed the community (idempote
 
 Customers skip this step.
 
+**Repeat demos.** `python3 scripts/demo_reset.py --apply` returns the account to the state after
+`sql/01_demo_setup.sql`. The data objects and their native lineage stay; Collibra is not touched. The procedure is
+in [`FIELD_DEMO.md`](FIELD_DEMO.md).
+
 ### 7.2 Discover
 
 ```bash
@@ -511,7 +515,7 @@ Re-run it for each wave; it writes `exports/reconcile_report.md` and exits non-z
 | Term relations -> glossary relationships | 2 | 2 | PASS |
 | Term "represents" -> active asset associations | 12 | 12 | PASS |
 | Candidate term "represents" -> draft associations | 19 | 19 | PASS |
-| DQ rules -> DMFs with expectations | 6 | 6 | PASS |
+| DQ rules -> DMFs with expectations (schedule started) | 6 | 6 | PASS |
 | Protect masking -> tag-based masking on PII columns | 4 columns | 4 | PASS |
 | Protect row filter -> row access policy | 1 | 1 | PASS |
 | Functional: analyst role sees only its entitled region | EMEA | EMEA only, 500 of 2,000 rows | PASS |
@@ -531,6 +535,13 @@ Issues found and fixed during the reference run (all are handled by the kit now)
   `scripts/glossary_util.py` removes duplicates within the migration's glossary domain only.
 - `SYSTEM$GET_LINEAGE` shows the S3 file twice upstream of `STAGING_ORDERS`: as the native stage node and as the
   OpenLineage external node. Only the external node carries column lineage to the parquet fields.
+- A DMF runs as the owner of the table it is attached to. After APPLY_04 moves ownership to the owner role, custom
+  DMFs without USAGE for that role are suspended (`SUSPENDED_DATA_METRIC_FUNCTION_DOES_NOT_EXIST_OR_NOT_AUTHORIZED`).
+  APPLY_10 now grants USAGE on each custom DMF to the table's owner role, and reconcile counts only DMFs whose
+  schedule status is `STARTED`.
+
+Re-verified 2026-11-09 after `demo_reset.py` from the reset state: 13 apply steps with 0 failed statements, 3/3
+lineage events, 23/23 PASS. Generate, apply, lineage push and reconcile took 154 seconds.
 
 ---
 
@@ -617,6 +628,7 @@ Review glossary terms, statuses and the review queue in Snowsight under the Busi
 ## 13. Teardown (demo)
 
 Run these only against the demo scope. Check each target before you drop it.
+To remove only the migrated metadata and keep the demo pipeline, use `scripts/demo_reset.py --apply` instead.
 
 ```bash
 python3 scripts/push_openlineage.py --delete          # remove external edges pushed by the kit
@@ -647,3 +659,4 @@ Glossary domains and terms created in the preview Business Glossary have to be r
 | Version | Date | Changes |
 |---|---|---|
 | 1.0 | 2026-10-23 | Initial Collibra edition: 21-capability map, external-to-external lineage, policies, glossary, DMFs, listings |
+| 1.1 | 2026-11-09 | Guided `/collibra-start` with resumable progress; `demo_reset.py` and `FIELD_DEMO.md`; custom DMF USAGE fix; reconcile checks DMF schedule status |

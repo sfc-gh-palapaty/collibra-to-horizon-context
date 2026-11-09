@@ -188,11 +188,19 @@ class Reconciler:
                  self.count_sql("APPLY_12", r"DRAFT_GLOSSARY_ASSET\("), len(pend))
 
     def data_quality(self) -> None:
-        got = 0
+        got, suspended = 0, []
         for o in self.g.objects:
-            got += len(query(self.con, f"SELECT * FROM TABLE({self.db}.INFORMATION_SCHEMA.DATA_METRIC_FUNCTION_REFERENCES("
-                                       f"REF_ENTITY_NAME => %s, REF_ENTITY_DOMAIN => %s))", (self.g.fqn(o), self.g.kind(o).lower())))
-        self.add(11, "DQ rules -> DMFs with expectations", self.count_sql("APPLY_10", r"ADD DATA METRIC FUNCTION"), got)
+            for r in query(self.con, f"SELECT * FROM TABLE({self.db}.INFORMATION_SCHEMA.DATA_METRIC_FUNCTION_REFERENCES("
+                                     f"REF_ENTITY_NAME => %s, REF_ENTITY_DOMAIN => %s))", (self.g.fqn(o), self.g.kind(o).lower())):
+                # attached but SUSPENDED_* never runs (e.g. the table owner lacks USAGE on a custom DMF)
+                if r["SCHEDULE_STATUS"] == "STARTED":
+                    got += 1
+                else:
+                    suspended.append(f"{self.g.fqn(o)}: {r['METRIC_NAME']} {r['SCHEDULE_STATUS']}")
+        self.details["dq_not_started"] += suspended
+        self.add(11, "DQ rules -> DMFs with expectations (schedule started)",
+                 self.count_sql("APPLY_10", r"ADD DATA METRIC FUNCTION"), got,
+                 f"{len(suspended)} not started" if suspended else "")
 
     def policies(self) -> None:
         refs = []

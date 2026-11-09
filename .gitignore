@@ -7,3 +7,5 @@ __pycache__/
 # Customer data and generated SQL never go to git
 exports/
 generated/
+# demo_reset.py archives run artifacts here
+archive/

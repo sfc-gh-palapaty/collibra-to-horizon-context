@@ -12,3 +12,4 @@ run scripts/reconcile.py --help
 run scripts/collibra_export.py --help
 run scripts/seed_collibra_demo.py --help
 run scripts/glossary_util.py --help
+run scripts/demo_reset.py --help

@@ -85,6 +85,9 @@ cd "[WORK]"
 - Custom DMF compile error: the Collibra predicate uses non-Snowflake SQL; rewrite it in the inventory or
   mapping and regenerate.
 - DMFs on views: supported on regular views but not on all object types; attach to the base table instead.
+- Schedule status `SUSPENDED_DATA_METRIC_FUNCTION_DOES_NOT_EXIST_OR_NOT_AUTHORIZED` on a custom DMF: the DMF runs
+  as the table owner, which lacks USAGE. File 10 grants it to the owner role from `owners.roles`; regenerate if the
+  SQL predates that, or if ownership changed after file 10 ran.
 
 ## Related skills
 - Step 5 of 8 in `collibra-start`, which owns the order. When this skill finishes, or if it was triggered directly

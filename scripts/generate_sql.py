@@ -245,6 +245,14 @@ class Generator:
         return "\n".join(out) + "\n"
 
     # ------------------------------------------------------------ 04
+    def owner_role(self, o: dict) -> str | None:
+        """Role that owns o after APPLY_04, or None when ownership is not migrated for it."""
+        o_m = self.m["owners"]
+        if not o_m.get("grant_ownership", True):
+            return None
+        who = self.inv.owner(o, "Owner", o_m.get("prefer", "direct"))
+        return o_m["roles"].get(who) if who else None
+
     def ownership(self) -> str:
         o_m = self.m["owners"]
         out = self.header("APPLY_04_OWNERSHIP.sql: Collibra Owner responsibility -> role ownership",
@@ -252,9 +260,9 @@ class Generator:
         if not o_m.get("grant_ownership", True):
             return "\n".join(out + ["-- grant_ownership disabled in mapping"]) + "\n"
         for o in self.objects:
-            who = self.inv.owner(o, "Owner", o_m.get("prefer", "direct"))
-            role = o_m["roles"].get(who) if who else None
+            role = self.owner_role(o)
             if not role:
+                who = self.inv.owner(o, "Owner", o_m.get("prefer", "direct"))
                 self.warnings.append(f"no role mapping for owner '{who}' of {o['name']}")
                 continue
             out.append(f"GRANT OWNERSHIP ON {self.kind(o)} {self.fqn(o)} TO ROLE {role} COPY CURRENT GRANTS;")
@@ -579,6 +587,10 @@ class Generator:
                 body.append(f"CREATE DATA METRIC FUNCTION IF NOT EXISTS {fn}(arg_t TABLE(arg_c {ctype})) RETURNS NUMBER "
                             f"COMMENT = {q('Collibra DQ rule: ' + r['name'])} AS "
                             f"$$SELECT 100 * COUNT_IF({arg_pred}) / NULLIF(COUNT(*), 0) FROM arg_t$$;")
+                # a DMF runs as the table owner; without USAGE its schedule is suspended
+                owner = self.owner_role(obj)
+                if owner:
+                    body.append(f"GRANT USAGE ON FUNCTION {fn}(TABLE({ctype})) TO ROLE {owner};")
                 body.append(f"ALTER {self.kind(obj)} {t} ADD DATA METRIC FUNCTION {fn} ON ({col_name}) "
                             f"EXPECTATION {exp_name} (VALUE >= {thr});")
             elif spec.get("table_level"):

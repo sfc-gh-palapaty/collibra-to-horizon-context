@@ -81,19 +81,23 @@ next one starts. Stop at any point; running it again resumes at the first unfini
 Verified on Cortex Code 1.1.91: installed from GitHub, all 8 skills discovered in a new session, and the full
 flow (export, 13 apply steps, lineage push, reconcile 23/23) run from a clean working directory.
 
+**Presenting the demo?** `python3 "$KIT/scripts/demo_reset.py" --apply` removes everything the kit applied
+but keeps the demo tables, views and their native lineage, so the migration can be shown again from the start.
+It is a dry run without `--apply` and never touches Collibra. See [`docs/FIELD_DEMO.md`](docs/FIELD_DEMO.md).
+
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `config/` | `mapping.yaml` (demo), `mapping.example.yaml` (customer template) |
-| `scripts/` | `collibra_export.py`, `generate_sql.py`, `apply_migration.py`, `push_openlineage.py`, `reconcile.py`, `migration_status.py`, Collibra/Snowflake clients; demo-only `seed_collibra_demo.py`, `upload_raw_to_s3.py` |
+| `scripts/` | `collibra_export.py`, `generate_sql.py`, `apply_migration.py`, `push_openlineage.py`, `reconcile.py`, `migration_status.py`, Collibra/Snowflake clients; demo-only `seed_collibra_demo.py`, `upload_raw_to_s3.py`, `demo_reset.py` |
 | `generated/` | `APPLY_*.sql` produced by `generate_sql.py` (review before applying) |
 | `exports/` | `inventory.json`, `assessment.md` produced by the export |
 | `sql/` | `01_demo_setup.sql`: demo pipeline objects without governance metadata |
 | `demo/` | `collibra_seed.yaml` (demo Collibra content), `POWER_BI.md` |
 | `skills/` | Cortex Code skills (`collibra-start` orchestrates the other eight) |
 | `commands/` | `/collibra-start` slash command |
-| `docs/` | Migration guide and capability map |
+| `docs/` | Migration guide, capability map, field demo runbook (`FIELD_DEMO.md`) |
 
 ## Safety
 

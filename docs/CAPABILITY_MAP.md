@@ -92,17 +92,32 @@ Code Set: "Customer Tier Codes"
 
 ### Row 12: Data quality rules / metrics / thresholds
 
-**What Collibra has:** DQ rules with dimensions (Completeness, Uniqueness, Validity, Timeliness, Volume), thresholds, and adaptive (ML-based) rules that learn patterns from data. Rules are linked to columns and have a "Finding Type" attribute for the dimension.
+**What Collibra has:** Collibra DQ has four monitor types that contribute to an overall DQ score:
 
-**What migrates:** each explicit rule becomes a Snowflake Data Metric Function (DMF) with an `EXPECTATION` clause. The DMF runs on a schedule (configurable in the mapping) and results appear in the Snowsight Data Quality tab. Custom DMFs are created for rules that go beyond the built-in `SNOWFLAKE.CORE.*` functions.
+| Collibra monitor | What it does |
+|---|---|
+| **Behaviors (Adaptive Rules)** | Profiles column-level data to learn "normal" numeric patterns over time. Automatically creates rules that flag values outside learned boundaries. Adapts as data changes, so you don't manually set thresholds. Supports a lookback/replay mode to learn from historical data. Can be retrained when distributions shift. |
+| **Rules (Explicit + Rule Discovery)** | Manual rules: simple, complex, or domain-specific SQL expressions. Rule Discovery auto-detects data classes in a column and suggests rules based on the match. Break records are stored for drill-in. |
+| **Outliers** | Detects numerical outliers via IQR/box-plot (Q1 - 1.5*IQR to Q3 + 1.5*IQR with configurable sensitivity). Also detects **categorical outliers**: learns which string values are normal (e.g., "NY" is expected, "NYC" is flagged). Supports time-dimension-aware detection and key-column grouping. |
+| **Patterns** | Detects format and structural patterns in string data (e.g., phone numbers, codes). |
 
-**Adaptive rules:** Snowflake handles adaptive data quality through two mechanisms, not a single "adaptive rules" feature:
+All four contribute to a composite DQ score per dataset. Collibra's philosophy: profile and auto-discover first, then layer explicit rules on top.
 
-1. **Anomaly Detection on DMFs:** trains on historical DMF outputs to learn normal behavior and flags values outside a predicted range. Requires several weeks of DMF history to become useful. Currently supports volume (`ROW_COUNT`) and freshness (`FRESHNESS`) checks. This is the closest equivalent to Collibra's adaptive rules, but it works on top of DMFs rather than as a standalone ML engine. See [Snowflake anomaly detection docs](https://docs.snowflake.com/en/user-guide/data-quality-anomaly).
+**What migrates to Snowflake:**
 
-2. **Cortex Data Quality (AI-suggested checks):** uses AI (via `AI_COMPLETE`) to inspect metadata and usage patterns and recommend quality checks in Snowsight. You review, adjust criteria, and apply the suggested checks. This is the "Generate recommendations" button in the Snowsight Data Quality tab.
+| Collibra monitor | Snowflake equivalent | Migration path |
+|---|---|---|
+| **Explicit rules** | DMFs with `EXPECTATION` clauses | Kit generates automatically (`APPLY_10`) |
+| **Rule Discovery** | Cortex Data Quality AI-suggested checks | Not migrated; use the "Generate recommendations" button in Snowsight to get AI-suggested checks on the target tables |
+| **Behaviors (Adaptive Rules)** | DMF Anomaly Detection | Not migrated directly. Snowflake's anomaly detection trains on historical DMF outputs (`ROW_COUNT`, `FRESHNESS`) to learn normal behavior and flag anomalies. Requires weeks of DMF history to build. See [anomaly detection docs](https://docs.snowflake.com/en/user-guide/data-quality-anomaly). During the transition, convert critical adaptive rules to explicit DMFs. |
+| **Numerical outliers** | Custom DMFs with IQR logic | Not migrated automatically. Write a custom DMF that computes IQR on the target column. Snowflake has no built-in outlier DMF. |
+| **Categorical outliers** | No direct equivalent | Collibra's categorical outlier detection (learning normal string distributions, key-column grouping, time-aware detection) has no Snowflake equivalent. Workaround: a custom DMF that checks values against a reference table or a `NOT IN` list. |
+| **Patterns** | No direct equivalent | Collibra's automatic format/pattern detection has no Snowflake equivalent. Workaround: custom DMFs with `RLIKE` for known patterns. |
+| **Retrain** | Re-run anomaly detection | Snowflake anomaly detection re-learns from new DMF history automatically on each scheduled run. No explicit "retrain" action needed, but it takes time to adapt. |
+| **Break records / drill-in** | No direct equivalent | Collibra stores individual breaking records for drill-in. Snowflake DMFs return aggregate counts only. To see breaking records, run the rule as a `SELECT` query with a `WHERE NOT (condition)`. |
+| **Composite DQ score** | Custom (the kit builds this) | Collibra rolls up all monitors into one score. Snowflake has no native composite score. The kit creates `DQ_DATASET_SCORES` and `DQ_ATTRIBUTE_SCORES` views with weighted scoring and stamps them as tags. |
 
-**What doesn't migrate automatically:** Collibra's adaptive rules that have already learned patterns need time to rebuild in Snowflake. The anomaly detection model needs weeks of DMF history before it can flag anomalies. During the transition period, you should convert the most critical adaptive rules into explicit DMFs with thresholds:
+**Interim conversion for critical adaptive rules:**
 
 | Collibra adaptive rule | Interim explicit DMF | Long-term Snowflake approach |
 |---|---|---|
@@ -116,7 +131,7 @@ Code Set: "Customer Tier Codes"
 - Works on standard, dynamic, event, external, and Iceberg tables, as well as views and materialized views (up to 50,000 associations per account)
 - Not supported on shares, tags, streams, hybrid tables, or trial/reader accounts
 
-**Why Partial:** explicit rules migrate immediately. Adaptive rules need an interim explicit threshold while the anomaly detection model builds history. Once enough DMF history accumulates, Snowflake's anomaly detection provides equivalent adaptive behavior.
+**Why Partial:** explicit rules migrate fully. Behaviors (adaptive rules) have a path through anomaly detection but need history to build. Numerical outliers need custom DMFs. Categorical outliers, pattern detection, break-record drill-in, and the composite score have no native equivalent and require custom builds or workarounds.
 
 ---
 

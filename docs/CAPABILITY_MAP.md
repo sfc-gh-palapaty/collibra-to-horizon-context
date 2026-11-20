@@ -94,22 +94,29 @@ Code Set: "Customer Tier Codes"
 
 **What Collibra has:** DQ rules with dimensions (Completeness, Uniqueness, Validity, Timeliness, Volume), thresholds, and adaptive (ML-based) rules that learn patterns from data. Rules are linked to columns and have a "Finding Type" attribute for the dimension.
 
-**What migrates:** each rule becomes a Snowflake Data Metric Function (DMF) with an `EXPECTATION` clause. The DMF runs on a schedule (configurable in the mapping) and results appear in the Snowsight Data Quality tab. Custom DMFs are created for rules that go beyond the built-in `SNOWFLAKE.CORE.*` functions. DMFs are deterministic: you write the exact rule, the threshold is explicit and fixed, and the DMF runs the same check every time. If 5 emails are null, the DMF returns 5. Every time. No judgment involved.
+**What migrates:** each explicit rule becomes a Snowflake Data Metric Function (DMF) with an `EXPECTATION` clause. The DMF runs on a schedule (configurable in the mapping) and results appear in the Snowsight Data Quality tab. Custom DMFs are created for rules that go beyond the built-in `SNOWFLAKE.CORE.*` functions.
 
-**What doesn't migrate:** Collibra's adaptive (ML-based) rules, which learn what "normal" looks like from historical data and flag anomalies automatically. You don't write a threshold; the system infers it. For example, Collibra's adaptive rules might learn that:
-- The `orders` table usually gets 10,000-12,000 new rows per day
-- On Mondays it's typically 8,000-9,000
-- The `discount_amount` column is usually between 0 and 500
+**Adaptive rules:** Snowflake handles adaptive data quality through two mechanisms, not a single "adaptive rules" feature:
 
-If one day 50,000 rows arrive, or discounts hit 5,000, the adaptive rule flags it as an anomaly even though no one wrote a rule that says "rows per day must be under 15,000." These rules require manual conversion to explicit DMFs:
+1. **Anomaly Detection on DMFs:** trains on historical DMF outputs to learn normal behavior and flags values outside a predicted range. Requires several weeks of DMF history to become useful. Currently supports volume (`ROW_COUNT`) and freshness (`FRESHNESS`) checks. This is the closest equivalent to Collibra's adaptive rules, but it works on top of DMFs rather than as a standalone ML engine. See [Snowflake anomaly detection docs](https://docs.snowflake.com/en/user-guide/data-quality-anomaly).
 
-| Collibra adaptive rule | Manual conversion to Snowflake DMF |
-|---|---|
-| "Row volume looks abnormal" | `ROW_COUNT() BETWEEN 8000 AND 15000` |
-| "Discount values look abnormal" | `discount_amount BETWEEN 0 AND 500` |
-| "Freshness pattern changed" | `FRESHNESS(loaded_at) < 86400` (24 hours) |
+2. **Cortex Data Quality (AI-suggested checks):** uses AI (via `AI_COMPLETE`) to inspect metadata and usage patterns and recommend quality checks in Snowsight. You review, adjust criteria, and apply the suggested checks. This is the "Generate recommendations" button in the Snowsight Data Quality tab.
 
-**Why Partial:** explicit rules migrate automatically. Adaptive rules need a human to decide what the concrete threshold should be.
+**What doesn't migrate automatically:** Collibra's adaptive rules that have already learned patterns need time to rebuild in Snowflake. The anomaly detection model needs weeks of DMF history before it can flag anomalies. During the transition period, you should convert the most critical adaptive rules into explicit DMFs with thresholds:
+
+| Collibra adaptive rule | Interim explicit DMF | Long-term Snowflake approach |
+|---|---|---|
+| "Row volume looks abnormal" | `ROW_COUNT() BETWEEN 8000 AND 15000` | Anomaly detection on `ROW_COUNT` DMF (after history builds) |
+| "Discount values look abnormal" | `discount_amount BETWEEN 0 AND 500` | Custom DMF + anomaly detection |
+| "Freshness pattern changed" | `FRESHNESS(loaded_at) < 86400` (24 hours) | Anomaly detection on `FRESHNESS` DMF |
+
+**Key details:**
+- Data quality monitoring is an **Enterprise Edition** capability
+- Scheduled DMF runs use serverless compute and incur Data Quality Monitoring credits; ad-hoc `SELECT` calls run on your warehouse
+- Works on standard, dynamic, event, external, and Iceberg tables, as well as views and materialized views (up to 50,000 associations per account)
+- Not supported on shares, tags, streams, hybrid tables, or trial/reader accounts
+
+**Why Partial:** explicit rules migrate immediately. Adaptive rules need an interim explicit threshold while the anomaly detection model builds history. Once enough DMF history accumulates, Snowflake's anomaly detection provides equivalent adaptive behavior.
 
 ---
 

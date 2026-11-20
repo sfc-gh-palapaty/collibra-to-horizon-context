@@ -10,7 +10,7 @@ This map lists each Collibra governance capability, the Snowflake Horizon featur
 - **Partial**: the core intent migrates. Some structure or behavior changes, or stays outside Snowflake.
 - **Gap**: the capability does not migrate. Either Snowflake already provides it natively or it has to be redesigned.
 
-Some targets are preview features: Business Glossary / Business Ontology and Horizon Context. Confirm enablement with your Snowflake account team. No GA dates are committed.
+Some targets are preview features: Business Glossary / Business Ontology and Horizon Context. Confirm enablement with your Snowflake account team.
 
 | # | Collibra capability | Horizon / Snowflake target | Migration mechanism (kit file) | Fit |
 |---|---|---|---|---|

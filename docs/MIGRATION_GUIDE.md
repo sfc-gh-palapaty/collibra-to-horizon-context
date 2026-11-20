@@ -5,7 +5,7 @@
 **Companion documents:** [`CAPABILITY_MAP.md`](CAPABILITY_MAP.md) (21-row fit/gap map), [`../config/mapping.example.yaml`](../config/mapping.example.yaml) (mapping template), [`../demo/POWER_BI.md`](../demo/POWER_BI.md) (BI connector setup)
 **Architecture diagram:** [Lucidchart: Collibra to Horizon Context migration](https://lucid.app/lucidchart/74662339-83d9-4c75-8be7-02b653d0b413/view)
 
-> Some targets in this guide are preview features: Business Glossary / Business Ontology and Horizon Context. Confirm enablement with your Snowflake account team before planning dates. No GA dates are committed.
+> Some targets in this guide are preview features: Business Glossary / Business Ontology and Horizon Context. Confirm enablement with your Snowflake account team before planning dates.
 
 ---
 

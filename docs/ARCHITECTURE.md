@@ -66,7 +66,7 @@ flowchart LR
     subgraph before [BEFORE: Collibra]
         direction TB
         bGov[8 Governance Objects]
-        bPipe[S3 -> SF -> PBI]
+        bPipe[Data Pipeline]
         bGov -.->|documents| bPipe
     end
 
@@ -75,7 +75,7 @@ flowchart LR
     subgraph after [AFTER: Horizon]
         direction TB
         aGov[9 Governance Objects]
-        aPipe[S3 -> SF -> PBI]
+        aPipe[Data Pipeline]
         aGov -.->|enforces| aPipe
     end
 

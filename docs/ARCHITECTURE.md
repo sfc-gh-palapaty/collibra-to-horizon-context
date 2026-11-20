@@ -2,32 +2,30 @@
 
 ## Before and After
 
-The migration moves governance metadata from Collibra into Snowflake Horizon Context. The data pipeline stays the same; what changes is where governance lives and how it's enforced.
+The migration moves governance metadata from Collibra into Snowflake Horizon catalog. The data pipeline stays the same; what changes is where governance lives and how it's enforced.
 
 ### Pre-Migration: Governance in Collibra
 
 ```mermaid
-flowchart LR
-    subgraph collibra [Collibra]
-        cTags[Tags + Classification]
+flowchart TB
+    subgraph collibra [Collibra - Documents the Pipeline]
+        direction LR
+        cTags[Tags]
         cDesc[Descriptions]
-        cOwner[Ownership + Contacts]
-        cGlossary[Revenue Glossary]
-        cDQ[DQ Rulebook]
-        cPolicies[Protect Policies]
-        cLineage[Lineage Graph]
-        cProducts[Data Products]
+        cOwner[Ownership]
+        cGlossary[Glossary]
+        cDQ[DQ Rules]
+        cPolicies[Protect]
+        cLineage[Lineage]
+        cProducts[Products]
     end
-    subgraph pipeline [Data Pipeline]
-        s3[S3 Parquet]
-        staging[STAGING_ORDERS]
-        curated[CURATED_ORDERS]
-        metrics[V_ORDER_METRICS]
-        governed[V_ORDER_METRICS_GOVERNED]
-        pbi[Power BI Report]
+
+    subgraph pipeline [Data Pipeline - Unchanged]
+        direction LR
+        s3[S3 Parquet] --> staging[STAGING_ORDERS] --> curated[CURATED_ORDERS] --> metrics[V_ORDER_METRICS] --> governed[V_ORDER_METRICS_GOVERNED] --> pbi[Power BI]
     end
-    s3 --> staging --> curated --> metrics --> governed --> pbi
-    collibra -.->|documents| pipeline
+
+    collibra -.->|"documents but does not enforce"| pipeline
 ```
 
 Collibra **documents** the pipeline but does not enforce policies at query time. A user querying `CURATED_ORDERS` directly bypasses Collibra's Protect rules.
@@ -35,60 +33,84 @@ Collibra **documents** the pipeline but does not enforce policies at query time.
 ### Post-Migration: Governance in Horizon
 
 ```mermaid
-flowchart LR
-    subgraph horizon [Snowflake Horizon]
+flowchart TB
+    subgraph horizon [Snowflake Horizon - Enforces at Query Time]
         subgraph gov [Governance Layer]
-            tags[Tags + Classification]
-            desc[Descriptions]
-            owner[Ownership + Contacts]
-            glossary[Business Glossary]
-            dmf[Data Metric Functions]
-            masking[Tag-Based Masking]
-            rap[Row Access Policy]
+            direction LR
+            tags[Tags]
+            masking[Masking]
+            rap[Row Policy]
+            dmf[DMFs]
+            glossary[Glossary]
             sv[Semantic View]
-            listing[Marketplace Listing]
+            desc[Descriptions]
+            owner[Ownership]
+            listing[Listing]
         end
-        subgraph pipeline [Data Pipeline]
-            s3[S3 Parquet]
-            staging[STAGING_ORDERS]
-            curated[CURATED_ORDERS]
-            metrics[V_ORDER_METRICS]
-            governed[V_ORDER_METRICS_GOVERNED]
-            pbi[Power BI Report]
+
+        subgraph pipeline [Data Pipeline - Same Objects]
+            direction LR
+            s3[S3 Parquet] --> staging[STAGING_ORDERS] --> curated[CURATED_ORDERS] --> metrics[V_ORDER_METRICS] --> governed[V_ORDER_METRICS_GOVERNED] --> pbi[Power BI]
         end
+
+        gov -.->|"enforces on every query"| pipeline
     end
-    s3 --> staging --> curated --> metrics --> governed --> pbi
-    masking -.->|enforces| curated
-    rap -.->|enforces| curated
-    dmf -.->|monitors| staging
-    dmf -.->|monitors| curated
-    glossary -.->|defines| sv
 ```
 
 Horizon **enforces** policies inside the engine. Every query, every caller (including AI agents), sees governed data.
 
+### Side by Side
+
+```mermaid
+flowchart LR
+    subgraph before [BEFORE: Collibra]
+        direction TB
+        bGov[8 Governance Objects]
+        bPipe[S3 -> SF -> PBI]
+        bGov -.->|documents| bPipe
+    end
+
+    migrationKit[Migration Kit\n13 SQL Steps\nOpenLineage\n22/23 Reconcile]
+
+    subgraph after [AFTER: Horizon]
+        direction TB
+        aGov[9 Governance Objects]
+        aPipe[S3 -> SF -> PBI]
+        aGov -.->|enforces| aPipe
+    end
+
+    before --> migrationKit --> after
+```
+
 ## Migration Kit Flow
 
 ```mermaid
-flowchart TD
-    subgraph export [Phase 1: Export]
-        collibraAPI[Collibra REST API]
-        inventory[inventory.json]
-        assessment[assessment.md]
+flowchart LR
+    subgraph p1 [Phase 1: Export]
+        direction TB
+        collibraAPI[Collibra API]
+        collibraAPI --> inventory[inventory.json]
+        collibraAPI --> assessment[assessment.md]
     end
-    subgraph generate [Phase 2: Generate]
+
+    subgraph p2 [Phase 2: Generate]
+        direction TB
         mapping[mapping.yaml]
-        sql01[APPLY_01 to APPLY_13]
+        mapping --> sqlFiles[APPLY_01 to 13]
     end
-    subgraph apply [Phase 3: Apply]
+
+    subgraph p3 [Phase 3: Apply]
+        direction TB
         dryRun[Dry Run]
-        liveApply[Apply with Gates]
-        lineagePush[OpenLineage Push]
+        dryRun --> liveApply[Apply with Gates]
+        liveApply --> lineage[OpenLineage Push]
     end
-    subgraph verify [Phase 4: Verify]
+
+    subgraph p4 [Phase 4: Verify]
         reconcile[Reconcile 22/23]
     end
-    collibraAPI --> inventory --> mapping --> sql01 --> dryRun --> liveApply --> lineagePush --> reconcile
+
+    p1 --> p2 --> p3 --> p4
 ```
 
 ## What Migrates (22/23 verified on EU account)
@@ -122,5 +144,5 @@ flowchart TD
 | **Enforcement** | Requires integration | Every query, every caller |
 | **AI governance** | Not covered | Agent runs under caller's role |
 | **Cost** | Separate license ($500K-$1M+) | Included in Snowflake |
-| **Lineage** | 80+ connectors | Native + OpenLineage; PBI connector available |
+| **Lineage** | 80+ connectors | 18 Native Connectors in PuPr + OpenLineage API avbl to post lineage to Snowflake; |
 | **Workflow** | Built-in approvals | Tags + tasks + Streamlit (gap) |

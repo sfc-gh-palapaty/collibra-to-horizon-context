@@ -94,11 +94,22 @@ Code Set: "Customer Tier Codes"
 
 **What Collibra has:** DQ rules with dimensions (Completeness, Uniqueness, Validity, Timeliness, Volume), thresholds, and adaptive (ML-based) rules that learn patterns from data. Rules are linked to columns and have a "Finding Type" attribute for the dimension.
 
-**What migrates:** each rule becomes a Snowflake Data Metric Function (DMF) with an `EXPECTATION` clause. The DMF runs on a schedule (configurable in the mapping) and results appear in the Snowsight Data Quality tab. Custom DMFs are created for rules that go beyond the built-in `SNOWFLAKE.CORE.*` functions.
+**What migrates:** each rule becomes a Snowflake Data Metric Function (DMF) with an `EXPECTATION` clause. The DMF runs on a schedule (configurable in the mapping) and results appear in the Snowsight Data Quality tab. Custom DMFs are created for rules that go beyond the built-in `SNOWFLAKE.CORE.*` functions. DMFs are deterministic: you write the exact rule, the threshold is explicit and fixed, and the DMF runs the same check every time. If 5 emails are null, the DMF returns 5. Every time. No judgment involved.
 
-**What doesn't migrate:** Collibra's adaptive (ML-based) rules, which learn expected patterns from historical data. These have to be re-created as explicit rules with defined thresholds. The DQ dimension mapping is: Collibra "Finding Type" attribute -> DMF expectation.
+**What doesn't migrate:** Collibra's adaptive (ML-based) rules, which learn what "normal" looks like from historical data and flag anomalies automatically. You don't write a threshold; the system infers it. For example, Collibra's adaptive rules might learn that:
+- The `orders` table usually gets 10,000-12,000 new rows per day
+- On Mondays it's typically 8,000-9,000
+- The `discount_amount` column is usually between 0 and 500
 
-**Why Partial:** explicit rules migrate cleanly. Adaptive rules require manual re-creation because Snowflake DMFs are deterministic, not ML-based.
+If one day 50,000 rows arrive, or discounts hit 5,000, the adaptive rule flags it as an anomaly even though no one wrote a rule that says "rows per day must be under 15,000." These rules require manual conversion to explicit DMFs:
+
+| Collibra adaptive rule | Manual conversion to Snowflake DMF |
+|---|---|
+| "Row volume looks abnormal" | `ROW_COUNT() BETWEEN 8000 AND 15000` |
+| "Discount values look abnormal" | `discount_amount BETWEEN 0 AND 500` |
+| "Freshness pattern changed" | `FRESHNESS(loaded_at) < 86400` (24 hours) |
+
+**Why Partial:** explicit rules migrate automatically. Adaptive rules need a human to decide what the concrete threshold should be.
 
 ---
 

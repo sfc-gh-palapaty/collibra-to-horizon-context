@@ -29,7 +29,7 @@ These capabilities migrate and behave equivalently in Snowflake.
 | 8 | KPIs / Business Dimensions | Semantic view metrics and dimensions; glossary `METRIC` entries bound to the semantic view | `APPLY_08`, `APPLY_09`; `glossary.semantic_view` | Full |
 | 10 | Data classification / Data Categories | `SNOWFLAKE.CORE.PRIVACY_CATEGORY` / `SEMANTIC_CATEGORY` tags, `DATA_CATEGORY` tag; custom classifiers | `APPLY_06`; `classification` | Full |
 | 11 | Collibra Protect masking / row filters | Tag-based masking policy, row access policy, projection policy | `APPLY_11` (gated: `--with-policies`); `policies` | Full |
-| 15 | Technical and business lineage, including column level | Native `ACCESS_HISTORY` + OpenLineage REST external lineage (external-to-external, column-level) | `scripts/push_openlineage.py`; `lineage` | Full |
+| 14 | Data Marketplace / Data Products / access requests | Internal Marketplace organization listing with request approval | `APPLY_13` (gated: `--with-listing`); `data_products` | Full |
 | 16 | Diagrams / traceability | Snowsight Catalog lineage graph; `SNOWFLAKE.CORE.GET_LINEAGE` | Native (no migration needed once row 15 is done) | Full |
 
 ---
@@ -44,7 +44,6 @@ These capabilities migrate in intent but with structural changes. Each explanati
 | 9 | Reference data code sets / values | `REF_` tables plus tags with `ALLOWED_VALUES` | `APPLY_07`; `reference_data` | Partial |
 | 12 | Collibra DQ rules / metrics / thresholds | Data Metric Functions with `EXPECTATION` clauses and schedules | `APPLY_10`; `data_quality` | Partial |
 | 13 | Data Contracts | DMF expectations, freshness, contacts, `DATA_CONTRACT` tag | `APPLY_10`, `APPLY_05`, `APPLY_02`; `data_quality.contract_tag` | Partial |
-| 14 | Data Marketplace / Data Products / access requests | Internal Marketplace organization listing with request approval | `APPLY_13` (gated: `--with-listing`); `data_products` | Partial |
 | 17 | AI Governance use cases / models | `AI_USE_CASE` tag; Model Registry tags/comments; lineage to training data | `APPLY_02`; `ai.use_case_tag` | Partial |
 | 18 | Policies / Standards / Regulations assets | `REGULATION` and `GOVERNANCE_POLICY` tags; policy comments | `APPLY_02`, `APPLY_11`; `policies.regulation_tag`, `policies.policy_tag` | Partial |
 | 19 | Privacy ROPA / processing activities | Tags, classification, Trust Center | `APPLY_02`, `APPLY_06` | Partial |
@@ -112,20 +111,6 @@ Code Set: "Customer Tier Codes"
 **What doesn't migrate:** the contract as a single, versioned, approvable document. Snowflake has no native "data contract" object. The pieces (quality, freshness, ownership) are all there, but they're not bundled into one reviewable artifact.
 
 **Why Partial:** the enforcement migrates (DMFs, freshness, ownership). The contract document and its approval workflow do not.
-
----
-
-### Row 14: Data Marketplace / Data Products / access requests
-
-**What Collibra has:** a Data Product catalog with governed data products, access request workflows, and a marketplace UI for consumers to discover and request access.
-
-**What migrates:** the data product becomes an Internal Marketplace organization listing in Snowflake, with a share containing the governed objects. The listing has a title, description, and terms of service.
-
-**What doesn't migrate:** the self-service access request workflow. In Collibra, a consumer clicks "Request Access" and an approval workflow runs. In Snowflake, access is granted through roles and shares; there's no built-in request/approval flow for listings.
-
-**Why Partial:** the listing and discovery work. The access request workflow has to be redesigned (e.g., Streamlit app that writes to a request table, with a task or notification that triggers approval).
-
-**Known issue on the EU demo account:** the org listing fails with an autofulfillment error for cross-region availability. This is an account configuration issue, not a kit limitation.
 
 ---
 
